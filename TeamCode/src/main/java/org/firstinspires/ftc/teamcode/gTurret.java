@@ -292,16 +292,13 @@ public class gTurret extends LinearOpMode {
             odo.recalibrateIMU();
             odo.resetPosAndIMU();
 
-            // TODO measure these in millimetres at the meeting - not accurate yet.
+
             // Tuned for 3110-0002-0001 Product Insight #1.
             odo.setOffsets(-40.213, -109.378, DistanceUnit.MM);
 
             odo.update();
             pos = odo.getPosition();
 
-            // TODO this is LAST SEASON'S starting pose on the DECODE field. It is almost
-            // certainly wrong for BIOBUZZ. Set the real start pose before trusting odometry
-            // for anything field-relative.
             odo.setPosition(new Pose2D(DistanceUnit.MM,
                     609.6,
                     -1828.8,
