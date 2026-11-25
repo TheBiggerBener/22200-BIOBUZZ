@@ -39,7 +39,7 @@ import java.util.Locale;
 @TeleOp
 public class LlDrivemode extends LinearOpMode {
     // General variable set up
-    double launcher_velocity = 3000.0;
+    double launcher_velocity = 1500;
     GoBildaPinpointDriver odo;
     //public Pose2D autoPos;
     Pose2D pos = null; // filled in from odo.getPosition() when the Pinpoint is present
@@ -57,6 +57,7 @@ public class LlDrivemode extends LinearOpMode {
     private Servo garden1;
     private Servo garden2;
     private DcMotorEx launcher;
+    private DcMotorEx launcher2;
     Servo rgbLight; // For color
     private double distance;
 
@@ -103,6 +104,8 @@ public class LlDrivemode extends LinearOpMode {
         // of throwing at init, and every use below is guarded. Bolt the launcher back on,
         // add it to the robot config, and it works again with nothing to uncomment.
         launcher = hardwareMap.tryGet(DcMotorEx.class, "launcherMotor");
+        launcher2 = hardwareMap.tryGet(DcMotorEx.class, "launcherMotor2");
+
 
 
         // Motor directions
@@ -122,7 +125,9 @@ public class LlDrivemode extends LinearOpMode {
         intake2.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
         if (launcher != null) {
             launcher.setDirection(DcMotorEx.Direction.FORWARD);
-            launcher.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+            launcher.setMode(DcMotorEx.RunMode.RUN_USING_ENCODER);
+            launcher2.setDirection(DcMotorEx.Direction.FORWARD);
+            launcher2.setMode(DcMotorEx.RunMode.RUN_USING_ENCODER);
         }
 
 
@@ -244,14 +249,23 @@ public class LlDrivemode extends LinearOpMode {
                 launcher_velocity = 1500.0;
             }
 
-            /* if (gamepad2.right_trigger > 0) {
+            if (gamepad2.right_bumper) {
                 launcher.setVelocity(launcher_velocity);
-            } else if (gamepad2.left_trigger > 0) {
+                launcher2.setVelocity(-launcher_velocity);
+                launcher.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
+                launcher2.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
+            } else if (gamepad2.left_bumper) {
                 launcher.setPower(-1.0);
+                launcher2.setPower(1.0);
+                launcher.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.BRAKE);
+                launcher2.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.BRAKE);
             } else {
                 launcher.setPower(0.0);
+                launcher2.setPower(0.0);
+                launcher.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.BRAKE);
+                launcher2.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.BRAKE);
             }
-            */
+
 
             double speedMultiplier = 1.0;
             if (gamepad1.left_trigger > 0.5 || gamepad1.left_bumper) {
@@ -324,14 +338,16 @@ public class LlDrivemode extends LinearOpMode {
                 P -= stepSizes[stepIndex];
             }
 
-            if (launcher != null) {
+            /*if (launcher != null) {
                 PIDFCoefficients pidfCoefficients = new PIDFCoefficients(175.0, 0, 0, 12.663387);
                 launcher.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, pidfCoefficients);
             }
+            */
+
 
             // NaN rather than 0.0 while there is no launcher, so the readout says so plainly
             // instead of looking like a launcher that is spun down.
-            double curVelocity = launcher != null ? launcher.getVelocity() : Double.NaN;
+            double curVelocity = launcher != null ? launcher2.getVelocity() : Double.NaN;
             double error = curTargetVelocity - curVelocity;
 
             telemetry.addData("Target Velocity PIDF", curTargetVelocity);
@@ -430,8 +446,8 @@ public class LlDrivemode extends LinearOpMode {
             // telemetry.addData("Pinpoint Frequency", odo.getFrequency()); //prints/gets the current refresh rate of the Pinpoint
             telemetry.addData("REV Hub Frequency: ", frequency); //prints the control system refresh rate
             telemetry.addData("Launcher target velocity : ", launcher_velocity);
-            telemetry.addData("Acc target velocity: ",
-                    launcher != null ? launcher.getVelocity() : Double.NaN);
+            telemetry.addData("Acc target velocity: ", launcher != null ? launcher.getVelocity() : Double.NaN);
+            telemetry.addData("Acc launcher2 velocity: ", launcher2 != null ? launcher2.getVelocity() : Double.NaN);
             telemetry.addData("hardware", "launcher %s | limelight %s | odo %s",
                     launcher == null ? "ABSENT" : "ok",
                     limelight == null ? "ABSENT" : "ok",
