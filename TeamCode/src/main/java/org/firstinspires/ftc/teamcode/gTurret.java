@@ -391,14 +391,22 @@ public class gTurret extends LinearOpMode {
                     launcher_velocity = 1500.0;
                 }
 
-            /* if (gamepad2.right_trigger > 0) {
-                launcher.setVelocity(launcher_velocity);
-            } else if (gamepad2.left_trigger > 0) {
-                launcher.setPower(-1.0);
-            } else {
-                launcher.setPower(0.0);
-            }
-            */
+                if (gamepad2.right_bumper) {
+                    launcher.setVelocity(launcher_velocity);
+                    launcher2.setVelocity(-launcher_velocity);
+                    launcher.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
+                    launcher2.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
+                } else if (gamepad2.left_bumper) {
+                    launcher.setPower(-1.0);
+                    launcher2.setPower(1.0);
+                    launcher.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.BRAKE);
+                    launcher2.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.BRAKE);
+                } else {
+                    launcher.setPower(0.0);
+                    launcher2.setPower(0.0);
+                    launcher.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.BRAKE);
+                    launcher2.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.BRAKE);
+                }
 
                 double speedMultiplier = 1.0;
                 if (gamepad1.left_trigger > 0.5 || gamepad1.left_bumper) {
@@ -472,7 +480,7 @@ public class gTurret extends LinearOpMode {
 
                 if (launcher != null) {
                     PIDFCoefficients pidfCoefficients = new PIDFCoefficients(175.0, 0, 0, 12.663387);
-                    launcher.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, pidfCoefficients);
+                    //launcher.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, pidfCoefficients);
                 }
 
                 // NaN rather than 0.0 while there is no launcher, so the readout says so plainly
@@ -628,14 +636,6 @@ public class gTurret extends LinearOpMode {
 
                 // Intake motor's control
                 if (gamepad2.right_trigger > 0.0) { intake.setVelocity(gamepad2.right_trigger*2800); intake2.setVelocity(gamepad2.right_trigger*2800); } else if (gamepad2.left_trigger > 0.0){ intake.setVelocity(-gamepad2.left_trigger*2800); intake2.setVelocity(-gamepad2.left_trigger*2800);} else { intake.setPower(0.0); intake2.setPower(0.0); }
-
-            /* launcher brake toggler
-            if (gamepad2.left_bumper) {
-                launcher.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.BRAKE);
-            } else {
-                launcher.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
-            }
-            */
 
                 //Incremental velocity power for the launcher
                 if (gamepad2.left_stick_y > 0.0) {

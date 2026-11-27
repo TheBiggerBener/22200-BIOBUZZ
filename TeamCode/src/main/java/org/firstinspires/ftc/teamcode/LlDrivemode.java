@@ -56,6 +56,7 @@ public class LlDrivemode extends LinearOpMode {
     private DcMotorEx intake2;
     private Servo garden1;
     private Servo garden2;
+    private Servo trap;
     private DcMotorEx launcher;
     private DcMotorEx launcher2;
     Servo rgbLight; // For color
@@ -92,14 +93,15 @@ public class LlDrivemode extends LinearOpMode {
     public void runOpMode() {
 
         // Motor/servo/limelight config
-        DcMotorEx frontLeft = hardwareMap.get(DcMotorEx.class, "frontLeft");
-        DcMotorEx backLeft = hardwareMap.get(DcMotorEx.class, "backLeft");
-        DcMotorEx frontRight = hardwareMap.get(DcMotorEx.class, "frontRight");
-        DcMotorEx backRight = hardwareMap.get(DcMotorEx.class, "backRight");
-        DcMotorEx intake = hardwareMap.get(DcMotorEx.class, "intake");
-        DcMotorEx intake2 = hardwareMap.get(DcMotorEx.class, "intake2");
+        DcMotorEx frontLeft = hardwareMap.tryGet(DcMotorEx.class, "frontLeft");
+        DcMotorEx backLeft = hardwareMap.tryGet(DcMotorEx.class, "backLeft");
+        DcMotorEx frontRight = hardwareMap.tryGet(DcMotorEx.class, "frontRight");
+        DcMotorEx backRight = hardwareMap.tryGet(DcMotorEx.class, "backRight");
+        DcMotorEx intake = hardwareMap.tryGet(DcMotorEx.class, "intake");
+        DcMotorEx intake2 = hardwareMap.tryGet(DcMotorEx.class, "intake2");
         Servo garden1 = hardwareMap.tryGet(Servo.class, "garden");
         Servo garden2 = hardwareMap.tryGet(Servo.class, "garden2");
+        Servo trap = hardwareMap.tryGet(Servo.class, "trap");
         // NO LAUNCHER ON THE ROBOT RIGHT NOW (Oct 2026). tryGet leaves this null instead
         // of throwing at init, and every use below is guarded. Bolt the launcher back on,
         // add it to the robot config, and it works again with nothing to uncomment.
@@ -109,21 +111,25 @@ public class LlDrivemode extends LinearOpMode {
 
 
         // Motor directions
-        frontLeft.setDirection(DcMotorEx.Direction.FORWARD);
-        backLeft.setDirection(DcMotorEx.Direction.FORWARD);
-        frontRight.setDirection(DcMotorEx.Direction.REVERSE);
-        backRight.setDirection(DcMotorEx.Direction.REVERSE);
-        frontLeft.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-        backLeft.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-        frontRight.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-        backRight.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-        intake.setDirection(DcMotorEx.Direction.FORWARD);
-        intake.setMode(DcMotorEx.RunMode.RUN_USING_ENCODER);
-        intake.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
-        intake2.setDirection(DcMotorEx.Direction.FORWARD);
-        intake2.setMode(DcMotorEx.RunMode.RUN_USING_ENCODER);
-        intake2.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
-        if (launcher != null) {
+        if (frontLeft != null && frontRight != null && backLeft != null && backRight != null) {
+            frontLeft.setDirection(DcMotorEx.Direction.FORWARD);
+            backLeft.setDirection(DcMotorEx.Direction.FORWARD);
+            frontRight.setDirection(DcMotorEx.Direction.REVERSE);
+            backRight.setDirection(DcMotorEx.Direction.REVERSE);
+            frontLeft.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+            backLeft.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+            frontRight.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+            backRight.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+        }
+        if (intake != null && intake2 != null) {
+            intake.setDirection(DcMotorEx.Direction.FORWARD);
+            intake.setMode(DcMotorEx.RunMode.RUN_USING_ENCODER);
+            intake.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
+            intake2.setDirection(DcMotorEx.Direction.FORWARD);
+            intake2.setMode(DcMotorEx.RunMode.RUN_USING_ENCODER);
+            intake2.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
+        }
+        if (launcher != null && launcher2 != null) {
             launcher.setDirection(DcMotorEx.Direction.FORWARD);
             launcher.setMode(DcMotorEx.RunMode.RUN_USING_ENCODER);
             launcher2.setDirection(DcMotorEx.Direction.FORWARD);
@@ -195,7 +201,6 @@ public class LlDrivemode extends LinearOpMode {
         //telemetry.addData("Heading Scalar", odo.getYawScalar());
         //telemetry.update();
 
-
         final int CYCLE_MS = 5;
 
 
@@ -249,36 +254,40 @@ public class LlDrivemode extends LinearOpMode {
                 launcher_velocity = 1500.0;
             }
 
-            if (gamepad2.right_bumper) {
-                launcher.setVelocity(launcher_velocity);
-                launcher2.setVelocity(-launcher_velocity);
-                launcher.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
-                launcher2.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
-            } else if (gamepad2.left_bumper) {
-                launcher.setPower(-1.0);
-                launcher2.setPower(1.0);
-                launcher.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.BRAKE);
-                launcher2.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.BRAKE);
-            } else {
-                launcher.setPower(0.0);
-                launcher2.setPower(0.0);
-                launcher.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.BRAKE);
-                launcher2.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.BRAKE);
+            if (launcher != null && launcher2 != null) {
+                if (gamepad2.right_bumper) {
+                    launcher.setVelocity(launcher_velocity);
+                    launcher2.setVelocity(-launcher_velocity);
+                    launcher.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
+                    launcher2.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
+                } else if (gamepad2.left_bumper) {
+                    launcher.setPower(-1.0);
+                    launcher2.setPower(1.0);
+                    launcher.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.BRAKE);
+                    launcher2.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.BRAKE);
+                } else {
+                    launcher.setPower(0.0);
+                    launcher2.setPower(0.0);
+                    launcher.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.BRAKE);
+                    launcher2.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.BRAKE);
+                }
             }
 
 
             double speedMultiplier = 1.0;
-            if (gamepad1.left_trigger > 0.5 || gamepad1.left_bumper) {
-                if (gamepad1.left_trigger > 0.5) { speedMultiplier *= 0.4; } // Original - prev was 0.5
-                frontLeft.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.BRAKE);
-                frontRight.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.BRAKE);
-                backLeft.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.BRAKE);
-                backRight.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.BRAKE);
-            } else {
-                frontLeft.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
-                frontRight.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
-                backLeft.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
-                backRight.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
+            if (frontLeft != null && frontRight != null && backLeft != null && backRight != null) {
+                if (gamepad1.left_trigger > 0.5 || gamepad1.left_bumper) {
+                    if (gamepad1.left_trigger > 0.5) { speedMultiplier *= 0.4; } // Original - prev was 0.5
+                    frontLeft.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.BRAKE);
+                    frontRight.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.BRAKE);
+                    backLeft.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.BRAKE);
+                    backRight.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.BRAKE);
+                } else {
+                    frontLeft.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
+                    frontRight.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
+                    backLeft.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
+                    backRight.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
+                }
             }
 
 
@@ -403,21 +412,19 @@ public class LlDrivemode extends LinearOpMode {
             }
             */
             // Regular Motor Controls
-            frontLeft.setPower(fL_Motor);
-            backLeft.setPower(bL_Motor);
-            frontRight.setPower(fR_Motor);
-            backRight.setPower(bR_Motor);
+            if (frontLeft != null && frontRight != null && backLeft != null && backRight != null) {
+                frontLeft.setPower(fL_Motor);
+                backLeft.setPower(bL_Motor);
+                frontRight.setPower(fR_Motor);
+                backRight.setPower(bR_Motor);
+            }
 
             // Intake motor's control
-            if (gamepad2.right_trigger > 0.0) { intake.setVelocity(gamepad2.right_trigger*2800); intake2.setVelocity(gamepad2.right_trigger*2800); } else if (gamepad2.left_trigger > 0.0){ intake.setVelocity(-gamepad2.left_trigger*2800); intake2.setVelocity(-gamepad2.left_trigger*2800);} else { intake.setPower(0.0); intake2.setPower(0.0); }
-
-            /* launcher brake toggler
-            if (gamepad2.left_bumper) {
-                launcher.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.BRAKE);
-            } else {
-                launcher.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
+            if (intake != null && intake2 != null) {
+                if (gamepad2.right_trigger > 0.0) { intake.setVelocity(gamepad2.right_trigger*2800); intake2.setVelocity(gamepad2.right_trigger*2800); } else if (gamepad2.left_trigger > 0.0){ intake.setVelocity(-gamepad2.left_trigger*2800); intake2.setVelocity(-gamepad2.left_trigger*2800);} else { intake.setPower(0.0); intake2.setPower(0.0); }
             }
-            */
+
+
 
             //Incremental velocity power for the launcher
             if (gamepad2.left_stick_y > 0.0) {
@@ -425,12 +432,21 @@ public class LlDrivemode extends LinearOpMode {
             } else if (gamepad2.left_stick_y < 0.0) {
                 launcher_velocity -= 100;
             }
-            if (gamepad2.xWasPressed() && garden1.getPosition() == 1.0) {
-                garden1.setPosition(0.4);
-                garden2.setPosition(0.4);
-            } else if (gamepad2.xWasPressed() && garden1.getPosition() == 0.4) {
-                garden1.setPosition(1.0);
-                garden2.setPosition(1.0);
+            if (trap != null) {
+                if (gamepad2.b && trap.getPosition() > 0.5) {
+                    trap.setPosition(0.15);
+                } else if (gamepad2.b) {
+                    trap.setPosition(0.8);
+                }
+            }
+            if (garden1 != null && garden2 != null) {
+                if (gamepad2.xWasPressed() && garden1.getPosition() == 1.0) {
+                    garden1.setPosition(0.4);
+                    garden2.setPosition(0.4);
+                } else if (gamepad2.xWasPressed() && garden1.getPosition() == 0.4) {
+                    garden1.setPosition(1.0);
+                    garden2.setPosition(1.0);
+                }
             }
 
             double ticksPerRev = intake != null ? intake.getMotorType().getTicksPerRev() : 0.0;
