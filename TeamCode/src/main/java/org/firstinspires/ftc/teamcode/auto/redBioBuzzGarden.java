@@ -27,7 +27,6 @@ public class redBioBuzzGarden extends OpMode {
     private intakeOuttake take;
     private Path Path1, Path2, Path3, Path4;
 
-
     public enum PathState {
         SHOOT_FIRST_BATCH,
         PICK_GARDEN,
