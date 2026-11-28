@@ -20,5 +20,10 @@ dependencies {
     // revhub brings in Pedro's core library; tuning provides the tuner OpModes' framework.
     implementation 'com.pedropathing:revhub:3.0.1'
     implementation 'com.pedropathing:tuning:1.0.1'
+
+    // FTControl Panels - live dashboard on the Control Hub (http://192.168.43.1:8001): tune
+    // @Configurable values without rebuilding, telemetry graphs, Limelight view. Runs beside
+    // FTC Dashboard; the test-robot lab (pp lab) talks to it.
+    implementation 'com.bylazar:fullpanels:1.0.20'
 }
 
