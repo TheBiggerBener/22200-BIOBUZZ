@@ -1,7 +1,3 @@
-/*
-THIS FILE IS FOR PARKING ON THE RED BOX
- */
-
 package org.firstinspires.ftc.teamcode.auto;
 
 import static com.pedropathing.api.Paths.line;
@@ -12,12 +8,10 @@ import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
-import com.qualcomm.robotcore.util.RobotLog;
 import com.qualcomm.robotcore.util.ElapsedTime;
-import java.util.ArrayList;
-import java.util.List;
-@Autonomous
-public class redBioBuzzPark extends OpMode {
+
+@Autonomous(name="redPark_HiveSide", group="auto")
+public class redPark_HiveSide extends OpMode {
     private ElapsedTime pathTimer, opModeTimer; // 2. Change timer type to ElapsedTime
     private Follower follower;
     private final PoseFactory poseFactory = PoseFactory.degrees();
@@ -25,15 +19,14 @@ public class redBioBuzzPark extends OpMode {
     private Path Path1;
 
     public enum PathState {
-        SHOOT_PRELOAD,
         PARK,
         COMPLETED,
     }
 
     private PathState pathState;
 
-    private final Pose start = poseFactory.of(9.634, 76.5048, 90);
-    private final Pose point1 = poseFactory.of(9.8428, 94.23, 90);
+    private final Pose start = poseFactory.of(52.2406, 9.8797, 90);
+    private final Pose point1 = poseFactory.of(7.9631, 96.5683, 90);
 
     public void buildPaths() {
         Path1 = line(start, point1).linear(start, point1);
@@ -41,21 +34,6 @@ public class redBioBuzzPark extends OpMode {
 
     public void statePathUpdate() {
         switch(pathState) {
-            case SHOOT_PRELOAD:
-                if (!follower.isBusy()) {
-                    // temporary - might have 2 motors
-                    take.launcher.setVelocity(1580.0);
-
-
-                    if (pathTimer.seconds() > 0.0) {
-                        take.intake.setPower(1.0);
-                    }
-                    if (pathTimer.seconds() > 4.0) {
-                        take.launcher.setVelocity(0.0);
-                        setPathState(PathState.PARK);
-                    }
-                }
-                break;
             case PARK:
                 if (!follower.isBusy()) {
                     follower.follow(Path1);
