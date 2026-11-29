@@ -8,12 +8,10 @@ import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
-import com.qualcomm.robotcore.util.RobotLog;
 import com.qualcomm.robotcore.util.ElapsedTime;
-import java.util.ArrayList;
-import java.util.List;
 
-public class redBBPreGardenPark extends OpMode {
+@Autonomous(name="redPreGardenPark", group="auto")
+public class redPreGardenPark extends OpMode {
     private Follower follower;
     private final PoseFactory poseFactory = PoseFactory.degrees();
     private ElapsedTime pathTimer, opModeTimer;
@@ -23,7 +21,7 @@ public class redBBPreGardenPark extends OpMode {
     public enum PathState {
         SHOOT_PRELOAD,
         PICK_GARDEN,
-        DRIVE_SECOND,
+        TRAVEL,
         SHOOT_GARDEN,
         PARK,
         COMPLETED,
@@ -48,13 +46,13 @@ public class redBBPreGardenPark extends OpMode {
         switch(pathState) {
             case SHOOT_PRELOAD:
                 if (!follower.isBusy()) {
-                    take.launcher.setVelocity(1500);
+                    take.launcher.setVelocity(1500.0);
+                    take.launcher2.setVelocity(1500.0);
+                    take.intakeBalls();
 
-                    if (pathTimer.seconds() > 0.0) {
-                        take.intake.setPower(1.0);
-                    }
                     if (pathTimer.seconds() > 4.0) {
                         take.launcher.setVelocity(0.0);
+                        take.launcher2.setVelocity(0.0);
                         setPathState(PathState.PICK_GARDEN);
                     }
                 }
@@ -63,12 +61,13 @@ public class redBBPreGardenPark extends OpMode {
             case PICK_GARDEN:
                 if (!follower.isBusy()) {
                     follower.follow(Path1);
-                    setPathState(PathState.PICK_GARDEN);
+                    setPathState(PathState.TRAVEL);
                 }
                 break;
 
-            case DRIVE_SECOND:
+            case TRAVEL:
                 if (!follower.isBusy()) {
+                    take.stopBalls();
                     follower.follow(Path2);
                     setPathState(PathState.SHOOT_GARDEN);
                 }
@@ -77,13 +76,13 @@ public class redBBPreGardenPark extends OpMode {
             case SHOOT_GARDEN:
                 if (!follower.isBusy()) {
                     take.launcher.setVelocity(1500.0);
+                    take.launcher2.setVelocity(1500.0);
+                    take.intakeBalls();
 
-                    if (pathTimer.seconds() > 0.5) {
-                        take.intake.setPower(1.0);
-                    }
                     if (pathTimer.seconds() > 4.0) {
                         take.launcher.setVelocity(0.0);
-                        take.intake.setPower(0.0);
+                        take.launcher2.setVelocity(0.0);
+                        take.stopBalls();
                         setPathState(PathState.PARK);
                     }
                 }
