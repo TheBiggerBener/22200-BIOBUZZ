@@ -86,13 +86,12 @@ public class bluePreGardenShootTag extends OpMode {
                 }
             case SHOOT1:
                 if (!follower.isBusy()) {
-                    //take.launcher.setVelocity(1580.0);
-                    // take.turnToTag(true, true);
-                    if (pathTimer.seconds() > 2.0) {
-
-                        if (pathTimer.seconds() > 4.0) {
-                            take.launcher.setVelocity(0.0);
-
+                   take.launcher.setVelocity(1060);
+                   take.launcher2.setVelocity(1060);
+                    if (pathTimer.seconds() > 1.0) {
+                        take.intake.setPower(1.0);
+                        take.intake2.setPower(1.0);
+                        if (pathTimer.seconds() > 5.0) {
                             setPathState(PathState.PARK);
                         }
                     }
