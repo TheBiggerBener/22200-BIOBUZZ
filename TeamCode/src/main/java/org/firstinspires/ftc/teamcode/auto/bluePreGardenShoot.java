@@ -9,7 +9,7 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 
-@Autonomous(name = "blueGardenShoot", group = "auto")
+@Autonomous(name = "bluePreGardenShoot", group = "auto")
 public class bluePreGardenShoot extends OpMode {
     private ElapsedTime pathTimer, opModeTimer;
     private Follower follower;

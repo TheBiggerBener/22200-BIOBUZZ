@@ -40,6 +40,8 @@ import java.util.Locale;
 public class LlDrivemode extends LinearOpMode {
     // General variable set up
     double launcher_velocity = 1500;
+    double poss = 0.28;
+    private final ElapsedTime runtimew = new ElapsedTime();
     GoBildaPinpointDriver odo;
     //public Pose2D autoPos;
     Pose2D pos = null; // filled in from odo.getPosition() when the Pinpoint is present
@@ -125,14 +127,14 @@ public class LlDrivemode extends LinearOpMode {
             intake.setDirection(DcMotorEx.Direction.FORWARD);
             intake.setMode(DcMotorEx.RunMode.RUN_USING_ENCODER);
             intake.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
-            intake2.setDirection(DcMotorEx.Direction.FORWARD);
+            intake2.setDirection(DcMotorEx.Direction.REVERSE);
             intake2.setMode(DcMotorEx.RunMode.RUN_USING_ENCODER);
             intake2.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
         }
         if (launcher != null && launcher2 != null) {
             launcher.setDirection(DcMotorEx.Direction.FORWARD);
             launcher.setMode(DcMotorEx.RunMode.RUN_USING_ENCODER);
-            launcher2.setDirection(DcMotorEx.Direction.FORWARD);
+            launcher2.setDirection(DcMotorEx.Direction.REVERSE);
             launcher2.setMode(DcMotorEx.RunMode.RUN_USING_ENCODER);
         }
 
@@ -428,10 +430,19 @@ public class LlDrivemode extends LinearOpMode {
 
             //Incremental velocity power for the launcher
             if (gamepad2.left_stick_y > 0.0) {
-                launcher_velocity += 100;
+                launcher_velocity += 20;
             } else if (gamepad2.left_stick_y < 0.0) {
-                launcher_velocity -= 100;
+                launcher_velocity -= 20;
             }
+
+            if (runtimew.seconds() > 0.05) {
+                poss = 0.48 + 0.20 * Math.sin(getRuntime()*2*Math.PI*0.25);
+                poss = Math.max(0.28, Math.min(0.68, poss));
+                rgbLight.setPosition(poss);
+                runtimew.reset();
+            }
+
+
             if (trap != null) {
                 if (gamepad2.b && trap.getPosition() > 0.5) {
                     trap.setPosition(0.15);

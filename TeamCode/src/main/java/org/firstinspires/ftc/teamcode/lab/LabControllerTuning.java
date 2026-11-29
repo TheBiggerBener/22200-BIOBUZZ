@@ -27,9 +27,9 @@ public class LabControllerTuning {
     public static double  REVERSE_POWER          = 1.0;    // left bumper: run backwards at this power
     public static boolean SHOOTER_REAR_FLIP      = false;  // false = rear wheel as in LlDrivemode,
                                                            // true = the other way (as in gTurret)
-    public static boolean SHOOTER_USE_PIDF       = false;  // true = apply the P and F below to both motors
-    public static double  SHOOTER_P              = 430.0;
-    public static double  SHOOTER_F              = 14.8;
+    public static boolean SHOOTER_USE_PIDF       = true;  // true = apply the P and F below to both motors
+    public static double  SHOOTER_P              = 0.0;
+    public static double  SHOOTER_F              = 0.0;
 
     // ================= INTAKE (gamepad 2 triggers) =================
     public static double INTAKE_MAX_VELOCITY = 2800.0; // ticks per second at full trigger
@@ -42,8 +42,8 @@ public class LabControllerTuning {
 
     // ================= TURRET (gamepad 2 right stick, Y) =================
     // The turret does not move until you press Y or push the right stick.
-    public static double TURRET_START = 0.5;  // Y sends the turret here
-    public static double TURRET_MIN   = 0.0;  // the stick never goes below this...
+    public static double TURRET_START = 0.0;  // Y sends the turret here
+    public static double TURRET_MIN   = -1.0;  // the stick never goes below this...
     public static double TURRET_MAX   = 1.0;  // ...or above this
     public static double TURRET_RATE  = 0.25; // servo travel per second at full stick
 

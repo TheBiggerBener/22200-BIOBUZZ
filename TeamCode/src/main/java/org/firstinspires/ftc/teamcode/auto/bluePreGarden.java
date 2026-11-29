@@ -9,7 +9,7 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
-@Autonomous(name = "blueGarden", group = "auto")
+@Autonomous(name = "bluePreGarden", group = "auto")
 public class bluePreGarden extends OpMode {
     private ElapsedTime pathTimer, opModeTimer;
     private Follower follower;

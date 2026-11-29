@@ -89,6 +89,7 @@ public class intakeOuttake {
     // config, and these start working again with no code change - nothing to uncomment.
     public final Limelight3A limelight;
     public final DcMotorEx launcher;
+    public final DcMotorEx launcher2;
 
     private final List<String> missing = new ArrayList<>();
     private final ElapsedTime turningTime = new ElapsedTime();
@@ -130,11 +131,14 @@ public class intakeOuttake {
         garden1 = track(hardwareMap.tryGet(Servo.class, "garden"), "garden");
         garden2 = track(hardwareMap.tryGet(Servo.class, "garden2"), "garden2");
         launcher = track(hardwareMap.tryGet(DcMotorEx.class, "launcherMotor"), "launcherMotor");
+        launcher2 = track(hardwareMap.tryGet(DcMotorEx.class, "launcherMotor2"), "launcherMotor2");
         limelight = track(hardwareMap.tryGet(Limelight3A.class, "limelight"), "limelight");
 
         if (launcher != null) {
             launcher.setDirection(DcMotorEx.Direction.FORWARD);
             launcher.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+            launcher2.setDirection(DcMotorEx.Direction.REVERSE);
+            launcher2.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         }
 
         if (limelight != null) {
@@ -405,6 +409,10 @@ public class intakeOuttake {
                 new PIDFCoefficients(LAUNCHER_P, 0.0, 0.0, LAUNCHER_F));
         launcher.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
         launcher.setVelocity(velocity);
+        launcher2.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER,
+                new PIDFCoefficients(LAUNCHER_P, 0.0, 0.0, LAUNCHER_F));
+        launcher2.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
+        launcher2.setVelocity(velocity);
     }
 
     /** Move both garden servos. No-op for whichever of them is not configured. */
@@ -426,6 +434,7 @@ public class intakeOuttake {
 
     public Action intakeBallsAction() { return new intakeBalls(); }
     public Action stopBallsAction() { return new stopBalls(); }
+
     public Action shootBallsAction() { return new shootBalls(); }
     public Action revLauncherAction(double velocity) { return new revLauncher(velocity); }
     public Action setGardenAction(double position) { return new setGarden(position); }
@@ -475,6 +484,25 @@ public class intakeOuttake {
     /** Drop the current Action without finishing it. */
     public void cancelAction() {
         currentAction = null;
+    }
+    public boolean checkForTags(int tagWanted) {
+        LLResult llResult = limelight.getLatestResult();
+        boolean isValid = llResult != null && llResult.isValid();
+
+        // Pick OUR tag out of everything in frame. Keeping whichever tag came last in
+        // the list means that with several tags visible the right one gets missed while
+        // the camera is staring straight at it.
+
+        LLResultTypes.FiducialResult target = null;
+        if (isValid) {
+            for (LLResultTypes.FiducialResult fid : llResult.getFiducialResults()) {
+                if (fid.getFiducialId() == tagWanted) {
+                    return true;
+
+                }
+            }
+        }
+        return false;
     }
 
     /**
