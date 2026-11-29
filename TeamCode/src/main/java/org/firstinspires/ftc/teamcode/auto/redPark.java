@@ -16,7 +16,7 @@ import com.qualcomm.robotcore.util.RobotLog;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import java.util.ArrayList;
 import java.util.List;
-@Autonomous
+@Autonomous(name="redPark", group="auto")
 public class redPark extends OpMode {
     private ElapsedTime pathTimer, opModeTimer; // 2. Change timer type to ElapsedTime
     private Follower follower;
@@ -32,7 +32,7 @@ public class redPark extends OpMode {
     private PathState pathState;
 
     private final Pose start = poseFactory.of(9.634, 76.5048, 90);
-    private final Pose point1 = poseFactory.of(9.8428, 94.23, 90);
+    private final Pose point1 = poseFactory.of(9.634, 94.5048, 90);
 
     public void buildPaths() {
         Path1 = line(start, point1).linear(start, point1);

@@ -12,12 +12,10 @@ import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
-import com.qualcomm.robotcore.util.RobotLog;
 import com.qualcomm.robotcore.util.ElapsedTime;
-import java.util.ArrayList;
-import java.util.List;
-@Autonomous
-public class blueBioBuzzPark extends OpMode {
+
+@Autonomous(name="bluePark", group="auto")
+public class bluePark extends OpMode {
     private ElapsedTime pathTimer, opModeTimer; // 2. Change timer type to ElapsedTime
     private Follower follower;
     private final PoseFactory poseFactory = PoseFactory.degrees();
@@ -34,6 +32,7 @@ public class blueBioBuzzPark extends OpMode {
 
     private final Pose start = poseFactory.of(131.397, 64.3912, -90);
     private final Pose point1 = poseFactory.of(131.397, 43.3912, -90);
+
     public void buildPaths() {
         Path1 = line(start, point1).linear(start, point1);
     }
