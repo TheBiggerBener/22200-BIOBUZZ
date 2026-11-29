@@ -9,21 +9,21 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 
-@Autonomous(name = "blueGarden", group = "auto")
-public class blueGarden extends OpMode {
+@Autonomous(name = "bluePreGardenFlowerPark", group = "auto")
+public class bluePreGardenFlowerPark extends OpMode {
     private ElapsedTime pathTimer, opModeTimer;
     private Follower follower;
     private intakeOuttake take;
+    private Path Path1, Path2, Path3, Path4;
 
 
     public enum PathState {
-        SHOOT,
-        GARDENBALLS,
-        TRAVELDOWN,
-        MOVESHOOT,
-        SHOOT1,
-        GETFLOWER,
-        SHOOT2,
+        SHOOT_PRELOAD,
+        PICK_GARDEN,
+        TRAVEL,
+        SHOOT_GARDEN,
+        PICK_FLOWER,
+        SHOOT_FLOWER,
         PARK,
         COMPLETED,
     }// state machine to keep track of diff paths
@@ -32,98 +32,88 @@ public class blueGarden extends OpMode {
 
     private final PoseFactory poseFactory = PoseFactory.degrees();
 
-    private final Pose start = poseFactory.of(82.2, 136, -90);
-    private final Pose point1 = poseFactory.of(132, 136, -90);
-    private final Pose point2Start = poseFactory.of(132, 136, -90);
-    private final Pose point2 = poseFactory.of(105.8529, 22.8494, -90);
-    private final Pose point3 = poseFactory.of(94.43, 22.48, -177.8309);
-    private final Pose point4 = poseFactory.of(94.43, 8.05, -155);
-    private final Pose point5 = poseFactory.of(128.9235, 23.246, -177.9344);
-    private Path Path1, Path2, Path3, Path4, Path5;
-
+    private final Pose start = poseFactory.of(85, 133, 0);
+    private final Pose point1 = poseFactory.of(134, 133, 0);
+    private final Pose point2Start = poseFactory.of(134, 133, -90);
+    private final Pose point2 = poseFactory.of(99.0702, 21.0769, -90);
+    private final Pose point3Start = poseFactory.of(99.0702, 21.0769, -90);
+    private final Pose point3 = poseFactory.of(95.1286, 9.62, -90);
+    private final Pose point4Start = poseFactory.of(95.1286, 9.62, -90);
+    private final Pose point4 = poseFactory.of(131.9129, 39.1538, -180);
 
     public void buildPaths() {
         Path1 = Paths.line(start, point1).linear(start, point1);
         Path2 = Paths.line(point2Start, point2).linear(point2Start, point2);
-        Path3 = Paths.line(point2, point3).tangent();
-        Path4 = Paths.line(point3, point4).constant(point4);
-        Path5 = Paths.line(point4, point5).reverseTangent();
+        Path3 = Paths.line(point3Start, point3).linear(point3Start, point3);
+        Path4 = Paths.line(point4Start, point4).linear(point4Start, point4);
     }
 
     public void statePathUpdate() {
         switch (pathState) {
-            case SHOOT:
+            case SHOOT_PRELOAD:
                 if (!follower.isBusy()) {
-                    //take.launcher.setVelocity(1580.0);
+                    take.launcher.setVelocity(1580.0);
+                    take.intakeBalls();
                     // take.turnToTag(true, true);
-                    if (pathTimer.seconds() > 2.0) {
-                        setPathState(PathState.GARDENBALLS);
+                    if (pathTimer.seconds() > 3.0) {
+                        setPathState(PathState.PICK_GARDEN);
                     }
                 }
                 break;
-            case GARDENBALLS:
+            case PICK_GARDEN:
                 // Wait for path to complete, then shoot
                 if (!follower.isBusy() && pathTimer.seconds() > 0.5) {
+                    take.launcher.setVelocity(0.0);
                     take.intakeBalls();
                     follower.follow(Path1);
-                    setPathState(PathState.TRAVELDOWN);
+                    setPathState(PathState.TRAVEL);
                 }
                 break;
-            case TRAVELDOWN:
+            case TRAVEL:
                 // Start path to grab first 3 samples
                 if (!follower.isBusy() && pathTimer.seconds() > 0.75) {
-                    follower.follow(Path2);
                     take.stopBalls();
-                    setPathState(PathState.MOVESHOOT);
+                    follower.follow(Path2);
+                    setPathState(PathState.SHOOT_GARDEN);
                 }
                 break;
-            case MOVESHOOT:
-                // Navigate back to shoot position
-                if (!follower.isBusy() && pathTimer.seconds() > 0.5) {
-                    follower.follow(Path3);
-                    setPathState(PathState.SHOOT1);
-                }
-                break;
-            case SHOOT1:
+            case SHOOT_GARDEN:
                 if (!follower.isBusy()) {
-                    //take.launcher.setVelocity(1580.0);
+                    take.launcher.setVelocity(1580.0);
                     // take.turnToTag(true, true);
-                    if (pathTimer.seconds() > 2.0) {
+                    take.intakeBalls();
+                    if (pathTimer.seconds() > 4.0) {
+                        take.launcher.setVelocity(0.0);
 
-                        if (pathTimer.seconds() > 4.0) {
-                            take.launcher.setVelocity(0.0);
-
-                            setPathState(PathState.GETFLOWER);
-                        }
+                        setPathState(PathState.PICK_FLOWER);
                     }
                 }
                 break;
-            case GETFLOWER:
+            case PICK_FLOWER:
                 if (!follower.isBusy() && pathTimer.seconds() > 0.75) {
                     take.intakeBalls();
 
                     if (pathTimer.seconds() > 0.25) {
-                        follower.follow(Path4);
-                        setPathState(PathState.SHOOT2);
+                        follower.follow(Path3);
+                        setPathState(PathState.SHOOT_FLOWER);
                     }
                 }
                 break;
-            case SHOOT2:
+            case SHOOT_FLOWER:
                 if (!follower.isBusy()) {
-                    //take.launcher.setVelocity(1580.0);
+                    take.launcher.setVelocity(1580.0);
                     // take.turnToTag(true, true);
-                    if (pathTimer.seconds() > 2.0) {
-                        if (pathTimer.seconds() > 4.0) {
-                            take.launcher.setVelocity(0.0);
+                    take.intakeBalls();
+                    if (pathTimer.seconds() > 4.0) {
+                        take.launcher.setVelocity(0.0);
 
-                            setPathState(PathState.PARK);
-                        }
+                        setPathState(PathState.PARK);
                     }
                 }
                 break;
             case PARK:
                 if (!follower.isBusy() && pathTimer.seconds() > 0.5) {
-                    follower.follow(Path5);
+                    follower.follow(Path4);
                     setPathState(PathState.COMPLETED);
                 }
                 break;
@@ -142,7 +132,7 @@ public class blueGarden extends OpMode {
     }
 
     public void init() {
-        pathState = PathState.SHOOT;
+        pathState = PathState.SHOOT_PRELOAD;
         pathTimer = new ElapsedTime();
         opModeTimer = new ElapsedTime();
         follower = Constants.createFollower(hardwareMap); // TODO IN Constants.java
