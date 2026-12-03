@@ -1,0 +1,274 @@
+package org.firstinspires.ftc.teamcode.hiveaim;
+
+/**
+ * Keeps a servo turret pointed at a hive while the robot moves.
+ *
+ * The idea comes from our sister team Duck Tape's AutoAim, shared with us and adapted here for a
+ * SERVO turret (theirs is a motor with an encoder). Thank you, Duck Tape.
+ *
+ * What is different from "turn until the tag is in the middle of the picture":
+ *
+ *   A camera picture is always old news - about a tenth of a second by the time the turret has
+ *   reacted to it. Steering straight from the picture means correcting for something that has
+ *   already been corrected, which is what made the turret swing back and forth.
+ *
+ *   Instead, each picture is turned into a DIRECTION ON THE FIELD:
+ *
+ *       direction to the hive = where the robot was facing
+ *                             + where the turret was pointing
+ *                             + where the tag sat in the picture
+ *
+ *   all three taken at the moment the picture was captured. That direction does not change when
+ *   the turret moves, so an old picture is still a correct picture. The turret is then simply
+ *   sent to (hive direction - robot heading), every loop, using the gyro for the heading. It keeps
+ *   aiming through blurred or missing pictures, and it turns against the robot's own spin
+ *   without waiting for the camera to notice.
+ *
+ *   A servo does not report where it is, so "where the turret was pointing" comes from a small
+ *   model of the servo: it follows its commands after a short delay, at a limited speed.
+ *
+ * Angles are degrees, counter-clockwise (left) positive, the same as the gyro. Turret angle 0 is
+ * servo position 0.5.
+ *
+ * This class has no robot hardware in it on purpose, so the logic can be read and tested alone.
+ */
+public final class HiveAim {
+
+    // ---- a short memory of (time, turret angle, heading) and of the commands sent ----
+    private static final int HIST = 512;
+    private final double[] hT = new double[HIST], hTurret = new double[HIST], hHeading = new double[HIST];
+    private int hIdx = 0, hCount = 0;
+    private final double[] cT = new double[HIST], cDeg = new double[HIST];
+    private int cIdx = 0, cCount = 0;
+
+    private double commandDeg = 0;     // where the turret is being told to point
+    private double modelDeg = 0;       // where the servo model says it actually is
+
+    private boolean hasBearing = false;
+    private double bearing = 0;        // direction from the robot to the hive, on the field
+    private double lastCaptureTime = -100;
+    private double lastSeenTime = -100;
+
+    private double lastTime = -1;
+    private double lastHeading = 0;
+    private double yawRate = 0;        // deg/s
+
+    private double stepDeg = Double.NaN;   // picture angle between neighbouring tags, learned
+    private int tagsSeen = 0;
+    private double centerTx = Double.NaN;
+
+    /** Forget everything. Call when the OpMode starts, with the turret at servo position 0.5. */
+    public void reset() {
+        hIdx = hCount = cIdx = cCount = 0;
+        commandDeg = modelDeg = 0;
+        hasBearing = false;
+        lastCaptureTime = lastSeenTime = -100;
+        lastTime = -1;
+        yawRate = 0;
+        stepDeg = Double.NaN;
+        tagsSeen = 0;
+        centerTx = Double.NaN;
+    }
+
+    /**
+     * Call once every loop.
+     *
+     * @param now         seconds, from a clock that only goes forward
+     * @param headingDeg  robot heading from the gyro (pass 0 to ignore the gyro)
+     * @param hiveTags    the hive's tag ids, in order along the row
+     * @param ids         tag ids in the newest camera result
+     * @param txs         each tag's left/right angle in the picture
+     * @param count       how many entries of ids/txs are filled in (0 = no result)
+     * @param frameAgeSec how old that camera result is
+     * @param engaged     true = move the turret; false = keep learning but hold still
+     */
+    public void update(double now, double headingDeg, int[] hiveTags,
+                       int[] ids, double[] txs, int count, double frameAgeSec, boolean engaged) {
+        double dt = lastTime < 0 ? 0 : clamp(now - lastTime, 0, 0.1);
+        if (lastTime >= 0 && dt > 1e-4) {
+            yawRate += 0.5 * (wrap(headingDeg - lastHeading) / dt - yawRate);
+        }
+        lastTime = now;
+        lastHeading = headingDeg;
+
+        // Where is the servo really? It acts on the command from a moment ago, at a limited speed.
+        double delayed = commandAt(now - HiveAimTuning.SERVO_DEAD_SEC);
+        double maxStep = Math.abs(HiveAimTuning.SERVO_DEG_PER_SEC) * dt;
+        modelDeg += clamp(delayed - modelDeg, -maxStep, maxStep);
+        remember(now, modelDeg, headingDeg);
+
+        // A camera result: turn it into a direction on the field.
+        centerTx = hiveCenterTx(hiveTags, ids, txs, count);
+        if (!Double.isNaN(centerTx)) {
+            double captureTime = now - Math.max(0, frameAgeSec);
+            if (captureTime - lastCaptureTime > 0.005) {          // a genuinely new picture
+                double[] then = stateAt(captureTime);             // {turret angle, heading}
+                double measured = then[1] + then[0] + HiveAimTuning.TX_SIGN * centerTx;
+                double change = wrap(measured - bearing);
+                if (!hasBearing || Math.abs(change) > HiveAimTuning.JUMP_DEG) {
+                    bearing = measured;
+                } else {
+                    bearing += clamp(HiveAimTuning.FILTER, 0.01, 1.0) * change;
+                }
+                hasBearing = true;
+                lastCaptureTime = captureTime;
+            }
+            lastSeenTime = now;
+        }
+
+        // Point the turret at it, from where the robot is facing NOW (plus a little ahead).
+        if (engaged && hasBearing) {
+            double want = wrap(bearing - headingDeg - yawRate * HiveAimTuning.LOOKAHEAD_SEC);
+            want = clamp(want, minDeg(), maxDeg());
+            if (Math.abs(want - commandDeg) > HiveAimTuning.DEADBAND_DEG) commandDeg = want;
+        }
+        cT[cIdx] = now;
+        cDeg[cIdx] = commandDeg;
+        cIdx = (cIdx + 1) % HIST;
+        if (cCount < HIST) cCount++;
+    }
+
+    /** Move the aim by hand (degrees, left positive). Works with or without a tag in view. */
+    public void nudge(double degrees) {
+        if (!hasBearing) {
+            bearing = lastHeading + commandDeg;
+            hasBearing = true;
+        }
+        bearing += degrees;
+    }
+
+    /** The servo position to send, 0..1. */
+    public double servoPosition() {
+        double p = 0.5 + HiveAimTuning.POS_SIGN * commandDeg / HiveAimTuning.DEG_PER_POS;
+        return clamp(p, Math.min(HiveAimTuning.MIN_POS, HiveAimTuning.MAX_POS),
+                Math.max(HiveAimTuning.MIN_POS, HiveAimTuning.MAX_POS));
+    }
+
+    public boolean hasAim()            { return hasBearing; }
+    public boolean seenWithin(double now, double seconds) { return now - lastSeenTime < seconds; }
+    public boolean atLimit()           { return commandDeg <= minDeg() + 0.2 || commandDeg >= maxDeg() - 0.2; }
+    public int tagsSeen()              { return tagsSeen; }
+    public double centerTx()           { return centerTx; }
+    public double bearingDeg()         { return bearing; }
+    public double commandDeg()         { return commandDeg; }
+    public double modelDeg()           { return modelDeg; }
+    public double yawRate()            { return yawRate; }
+    public double tagStepDeg()         { return stepDeg; }
+
+    // ---------------- the hive as one target ----------------
+
+    /**
+     * Left/right picture angle of the hive from whichever of its tags are visible, or NaN if none.
+     * With two or more tags the spacing between neighbours is measured, so the middle of the row
+     * can be found even when only one end of it is in view. (Duck Tape's method.)
+     */
+    private double hiveCenterTx(int[] hiveTags, int[] ids, double[] txs, int count) {
+        tagsSeen = 0;
+        if (hiveTags == null || hiveTags.length == 0 || count <= 0) return Double.NaN;
+
+        double centerIndex = (hiveTags.length - 1) / 2.0;
+        int n = 0;
+        double sumI = 0, sumTx = 0, sumII = 0, sumITx = 0;
+        double nearestTx = Double.NaN;
+        double singleTx = 0;
+        int singleIdx = 0;
+
+        for (int k = 0; k < count; k++) {
+            int idx = indexOf(hiveTags, ids[k]);
+            if (idx < 0) continue;
+            double t = txs[k];
+            n++;
+            sumI += idx;
+            sumTx += t;
+            sumII += (double) idx * idx;
+            sumITx += idx * t;
+            if (Double.isNaN(nearestTx) || Math.abs(t) < Math.abs(nearestTx)) nearestTx = t;
+            singleTx = t;
+            singleIdx = idx;
+        }
+        tagsSeen = n;
+        if (n == 0) return Double.NaN;
+        if (!HiveAimTuning.AIM_AT_CENTER) return nearestTx;
+
+        if (n >= 2) {
+            double meanI = sumI / n, meanTx = sumTx / n;
+            double varI = sumII / n - meanI * meanI;
+            if (varI > 1e-9) {
+                double step = (sumITx / n - meanI * meanTx) / varI;
+                stepDeg = Double.isNaN(stepDeg) ? step : stepDeg + 0.2 * (step - stepDeg);
+            }
+            if (Double.isNaN(stepDeg)) return meanTx;
+            return meanTx + (centerIndex - meanI) * stepDeg;
+        }
+        // One tag: shift from it to the middle of the row, once the spacing has been learned.
+        if (Double.isNaN(stepDeg)) return singleTx;
+        return singleTx + (centerIndex - singleIdx) * stepDeg;
+    }
+
+    // ---------------- internals ----------------
+
+    private double minDeg() {
+        double a = (HiveAimTuning.MIN_POS - 0.5) * HiveAimTuning.DEG_PER_POS * HiveAimTuning.POS_SIGN;
+        double b = (HiveAimTuning.MAX_POS - 0.5) * HiveAimTuning.DEG_PER_POS * HiveAimTuning.POS_SIGN;
+        return Math.min(a, b);
+    }
+
+    private double maxDeg() {
+        double a = (HiveAimTuning.MIN_POS - 0.5) * HiveAimTuning.DEG_PER_POS * HiveAimTuning.POS_SIGN;
+        double b = (HiveAimTuning.MAX_POS - 0.5) * HiveAimTuning.DEG_PER_POS * HiveAimTuning.POS_SIGN;
+        return Math.max(a, b);
+    }
+
+    private void remember(double t, double turretDeg, double headingDeg) {
+        hT[hIdx] = t;
+        hTurret[hIdx] = turretDeg;
+        hHeading[hIdx] = headingDeg;
+        hIdx = (hIdx + 1) % HIST;
+        if (hCount < HIST) hCount++;
+    }
+
+    /** {turret angle, heading} at time t, read back from the memory. */
+    private double[] stateAt(double t) {
+        if (hCount == 0) return new double[]{modelDeg, lastHeading};
+        int newest = (hIdx - 1 + HIST) % HIST;
+        if (t >= hT[newest]) return new double[]{hTurret[newest], hHeading[newest]};
+        int newer = newest;
+        for (int i = 1; i < hCount; i++) {
+            int idx = (newest - i + HIST) % HIST;
+            if (hT[idx] <= t) {
+                double span = hT[newer] - hT[idx];
+                double f = span > 0 ? (t - hT[idx]) / span : 0;
+                return new double[]{
+                        hTurret[idx] + f * (hTurret[newer] - hTurret[idx]),
+                        hHeading[idx] + f * wrap(hHeading[newer] - hHeading[idx])};
+            }
+            newer = idx;
+        }
+        int oldest = (hIdx - hCount + HIST) % HIST;
+        return new double[]{hTurret[oldest], hHeading[oldest]};
+    }
+
+    /** The command that was being sent at time t. */
+    private double commandAt(double t) {
+        if (cCount == 0) return commandDeg;
+        int newest = (cIdx - 1 + HIST) % HIST;
+        for (int i = 0; i < cCount; i++) {
+            int idx = (newest - i + HIST) % HIST;
+            if (cT[idx] <= t) return cDeg[idx];
+        }
+        return cDeg[(cIdx - cCount + HIST) % HIST];
+    }
+
+    private static int indexOf(int[] arr, int v) {
+        for (int i = 0; i < arr.length; i++) if (arr[i] == v) return i;
+        return -1;
+    }
+
+    private static double wrap(double deg) {
+        return ((deg + 180) % 360 + 360) % 360 - 180;
+    }
+
+    private static double clamp(double v, double lo, double hi) {
+        return Math.max(lo, Math.min(hi, v));
+    }
+}
