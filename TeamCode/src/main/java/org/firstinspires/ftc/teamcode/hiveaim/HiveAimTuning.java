@@ -38,6 +38,8 @@ public class HiveAimTuning {
 
     // ---------------- robot turning (the gyro) ----------------
     public static boolean USE_HEADING  = true;  // false = ignore the gyro (aim only from the camera)
+    public static double  YAW_WINDOW_SEC = 0.08; // turning speed is measured over this long. Longer = calmer, slower to react.
+    public static double  YAW_RATE_FLOOR = 8.0;  // deg/s: slower than this counts as "not turning"
     public static double  HEADING_SIGN = 1.0;   // flip to -1 if the turret turns the WRONG way when the robot spins
 
     // ---------------- driver ----------------

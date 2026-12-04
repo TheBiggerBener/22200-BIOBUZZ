@@ -85,8 +85,14 @@ public final class HiveAim {
     public void update(double now, double headingDeg, int[] hiveTags,
                        int[] ids, double[] txs, int count, double frameAgeSec, boolean engaged) {
         double dt = lastTime < 0 ? 0 : clamp(now - lastTime, 0, 0.1);
-        if (lastTime >= 0 && dt > 1e-4) {
-            yawRate += 0.5 * (wrap(headingDeg - lastHeading) / dt - yawRate);
+        // How fast the robot is turning. Measured across a WINDOW of headings, not from one loop
+        // to the next: the gyro's last digit flickers, and a flicker of 0.2 degrees over a 3 ms
+        // loop reads as 60 degrees a second. That false speed, times the look-ahead, shook the
+        // turret by several degrees on the first run (12-03) with the robot standing still.
+        double window = clamp(HiveAimTuning.YAW_WINDOW_SEC, 0.02, 0.5);
+        double past = headingAt(now - window);
+        if (!Double.isNaN(past)) {
+            yawRate += 0.2 * (wrap(headingDeg - past) / window - yawRate);
         }
         lastTime = now;
         lastHeading = headingDeg;
@@ -118,7 +124,9 @@ public final class HiveAim {
 
         // Point the turret at it, from where the robot is facing NOW (plus a little ahead).
         if (engaged && hasBearing) {
-            double want = wrap(bearing - headingDeg - yawRate * HiveAimTuning.LOOKAHEAD_SEC);
+            // Below the floor the robot counts as not turning, so gyro noise cannot move the turret.
+            double turning = Math.abs(yawRate) < HiveAimTuning.YAW_RATE_FLOOR ? 0 : yawRate;
+            double want = wrap(bearing - headingDeg - turning * HiveAimTuning.LOOKAHEAD_SEC);
             want = clamp(want, minDeg(), maxDeg());
             if (Math.abs(want - commandDeg) > HiveAimTuning.DEADBAND_DEG) commandDeg = want;
         }
@@ -246,6 +254,14 @@ public final class HiveAim {
         }
         int oldest = (hIdx - hCount + HIST) % HIST;
         return new double[]{hTurret[oldest], hHeading[oldest]};
+    }
+
+    /** The heading at time t, or NaN if the memory does not reach back that far yet. */
+    private double headingAt(double t) {
+        if (hCount == 0) return Double.NaN;
+        int oldest = (hIdx - hCount + HIST) % HIST;
+        if (hT[oldest] > t) return Double.NaN;
+        return stateAt(t)[1];
     }
 
     /** The command that was being sent at time t. */
