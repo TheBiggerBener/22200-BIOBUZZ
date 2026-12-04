@@ -19,7 +19,6 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.RobotLog;
 
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
-import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
 import org.firstinspires.ftc.teamcode.auto.TagDistance;
 
 import java.util.List;
@@ -35,6 +34,7 @@ import java.util.List;
  * Gamepad 2: HOLD RIGHT BUMPER to aim. Let go and the turret holds still.
  *            left stick left/right = move the aim by hand
  *            Y (bumper released) = turret back to the middle and forget the aim
+ *            BACK = restart the gyro (it also restarts itself if it drops out)
  *
  * FIRST RUN, robot on blocks, a hive tag in front of the camera:
  *   1. Hold the right bumper. The turret should turn TOWARD the tag and stop on it.
@@ -76,6 +76,7 @@ public class HiveAimOpMode extends LinearOpMode {
 
         // ---- gyro: the Control Hub's own, set up the same way as LlDrivemode ----
         String orientation = "none";
+        IMU.Parameters imuParameters = null;
         IMU imu = hardwareMap.tryGet(IMU.class, "imu");
         if (imu != null) {
             RevHubOrientationOnRobot.LogoFacingDirection logo = RevHubOrientationOnRobot.LogoFacingDirection.UP;
@@ -83,13 +84,15 @@ public class HiveAimOpMode extends LinearOpMode {
             try {
                 logo = RevHubOrientationOnRobot.LogoFacingDirection.valueOf(HiveAimTuning.LOGO_FACING.trim().toUpperCase());
                 usb = RevHubOrientationOnRobot.UsbFacingDirection.valueOf(HiveAimTuning.USB_FACING.trim().toUpperCase());
-                imu.initialize(new IMU.Parameters(new RevHubOrientationOnRobot(logo, usb)));
+                imuParameters = new IMU.Parameters(new RevHubOrientationOnRobot(logo, usb));
+                imu.initialize(imuParameters);
                 orientation = logo + " / " + usb;
             } catch (RuntimeException e) {
                 // A misspelt word, or a pair that cannot both be true (logo and USB the same way).
-                imu.initialize(new IMU.Parameters(new RevHubOrientationOnRobot(
+                imuParameters = new IMU.Parameters(new RevHubOrientationOnRobot(
                         RevHubOrientationOnRobot.LogoFacingDirection.UP,
-                        RevHubOrientationOnRobot.UsbFacingDirection.FORWARD)));
+                        RevHubOrientationOnRobot.UsbFacingDirection.FORWARD));
+                imu.initialize(imuParameters);
                 orientation = "BAD SETTING, using UP / FORWARD";
             }
             imu.resetYaw();
@@ -117,7 +120,7 @@ public class HiveAimOpMode extends LinearOpMode {
         HiveAim aim = new HiveAim();
         double[] sentPower = {9, 9, 9, 9};   // nothing sent yet
         double sentPosition = -1;
-        int deadGyroLoops = 0;
+        GyroGuard gyro = new GyroGuard(imu, imuParameters);
         boolean gyroDead = false;
         int loops = 0;
         double loopHz = 0;
@@ -181,14 +184,16 @@ public class HiveAimOpMode extends LinearOpMode {
             double heading = 0, gyroYaw = 0, gyroPitch = 0, gyroRoll = 0;
             double gyroRate = Double.NaN;
             if (imu != null) {
-                YawPitchRollAngles angles = imu.getRobotYawPitchRollAngles();
-                gyroYaw = angles.getYaw(AngleUnit.DEGREES);
-                gyroPitch = angles.getPitch(AngleUnit.DEGREES);
-                gyroRoll = angles.getRoll(AngleUnit.DEGREES);
-                // A gyro that answers exactly zero on every axis, loop after loop, is not answering.
-                if (gyroYaw == 0 && gyroPitch == 0 && gyroRoll == 0) deadGyroLoops++; else deadGyroLoops = 0;
-                gyroDead = deadGyroLoops > 100;
-                if (HiveAimTuning.USE_HEADING && !gyroDead) heading = HiveAimTuning.HEADING_SIGN * gyroYaw;
+                // GyroGuard never hands back the gyro's false zero: it holds the last good heading
+                // through a dropout and restarts the gyro by itself.
+                double guarded = gyro.heading(now);
+                gyroYaw = gyro.rawYaw();
+                gyroPitch = gyro.rawPitch();
+                gyroRoll = gyro.rawRoll();
+                gyroDead = gyro.isOut();
+                if (HiveAimTuning.USE_HEADING) heading = HiveAimTuning.HEADING_SIGN * guarded;
+                // Driver restart: gamepad 2 BACK. Also happens by itself every few seconds while out.
+                if (gamepad2.backWasPressed()) gyro.restart(now);
                 if (HiveAimTuning.USE_HEADING && HiveAimTuning.USE_GYRO_RATE && !gyroDead) {
                     gyroRate = HiveAimTuning.HEADING_SIGN
                             * imu.getRobotAngularVelocity(AngleUnit.DEGREES).zRotationRate;
@@ -266,7 +271,8 @@ public class HiveAimOpMode extends LinearOpMode {
             telemetry.addData("turret command deg", aim.commandDeg());
             telemetry.addData("servo position", position);
             telemetry.addData("robot heading", heading);
-            if (gyroDead) telemetry.addLine("!! GYRO NOT ANSWERING - aiming from the camera only. Stop and INIT again. !!");
+            if (gyroDead) telemetry.addLine("!! GYRO OUT - holding last heading, restarting it. Aim is from the camera. !!");
+            telemetry.addData("gyro dropouts / restarts", gyro.dropouts() + " / " + gyro.restarts());
             telemetry.addData("camera age ms", ageSec * 1000.0);
             telemetry.addData("loops per second", loopHz);
             if (aim.atLimit()) telemetry.addLine("TURRET AT ITS LIMIT - turn the robot toward the hive");

@@ -46,6 +46,11 @@ public class HiveAimTuning {
     // ON: with the hub set as "USB ports up" the gyro and the camera agree (12-03, 0.95).
     // false = aim from the camera alone (slower in turns, but needs no gyro).
     public static boolean USE_HEADING  = true;
+    // The hub's gyro is known to drop out mid-run (static shock, voltage dip). GyroGuard holds
+    // the heading through a dropout and restarts the gyro. If the restart makes the robot
+    // hesitate while driving, set GYRO_AUTO_RESTART to false and use gamepad 2 BACK instead.
+    public static boolean GYRO_AUTO_RESTART      = true;
+    public static double  GYRO_RESTART_EVERY_SEC = 3.0;
     // How the Control Hub sits on the robot. Read when the OpMode is initialised (press INIT again
     // after changing). Each is one of: UP DOWN FORWARD BACKWARD LEFT RIGHT
     // Our hub stands on end: USB ports UP (coach checked 12-03). The logo cannot be seen, and for
