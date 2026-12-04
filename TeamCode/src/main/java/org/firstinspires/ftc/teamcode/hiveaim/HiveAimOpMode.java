@@ -19,6 +19,7 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.RobotLog;
 
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
+import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
 import org.firstinspires.ftc.teamcode.auto.TagDistance;
 
 import java.util.List;
@@ -74,11 +75,23 @@ public class HiveAimOpMode extends LinearOpMode {
         }
 
         // ---- gyro: the Control Hub's own, set up the same way as LlDrivemode ----
+        String orientation = "none";
         IMU imu = hardwareMap.tryGet(IMU.class, "imu");
         if (imu != null) {
-            imu.initialize(new IMU.Parameters(new RevHubOrientationOnRobot(
-                    RevHubOrientationOnRobot.LogoFacingDirection.UP,
-                    RevHubOrientationOnRobot.UsbFacingDirection.FORWARD)));
+            RevHubOrientationOnRobot.LogoFacingDirection logo = RevHubOrientationOnRobot.LogoFacingDirection.UP;
+            RevHubOrientationOnRobot.UsbFacingDirection usb = RevHubOrientationOnRobot.UsbFacingDirection.FORWARD;
+            try {
+                logo = RevHubOrientationOnRobot.LogoFacingDirection.valueOf(HiveAimTuning.LOGO_FACING.trim().toUpperCase());
+                usb = RevHubOrientationOnRobot.UsbFacingDirection.valueOf(HiveAimTuning.USB_FACING.trim().toUpperCase());
+                imu.initialize(new IMU.Parameters(new RevHubOrientationOnRobot(logo, usb)));
+                orientation = logo + " / " + usb;
+            } catch (RuntimeException e) {
+                // A misspelt word, or a pair that cannot both be true (logo and USB the same way).
+                imu.initialize(new IMU.Parameters(new RevHubOrientationOnRobot(
+                        RevHubOrientationOnRobot.LogoFacingDirection.UP,
+                        RevHubOrientationOnRobot.UsbFacingDirection.FORWARD)));
+                orientation = "BAD SETTING, using UP / FORWARD";
+            }
             imu.resetYaw();
         }
 
@@ -109,7 +122,7 @@ public class HiveAimOpMode extends LinearOpMode {
 
         telemetry.addLine("=== Hive Aim ===");
         telemetry.addData("servo", servoName);
-        telemetry.addData("gyro", imu == null ? "MISSING - aiming from the camera only" : "ok");
+        telemetry.addData("gyro", imu == null ? "MISSING - aiming from the camera only" : "ok, hub set as " + orientation);
         telemetry.addData("limelight", limelight == null ? "MISSING - cannot aim" : "ok");
         telemetry.addLine("Gamepad 2: HOLD RIGHT BUMPER to aim.");
         telemetry.update();
@@ -123,7 +136,7 @@ public class HiveAimOpMode extends LinearOpMode {
         ElapsedTime logTimer = new ElapsedTime();
         double lastNow = 0;
         RobotLog.ii(LOG_TAG, "START servo=%s gyro=%s limelight=%s", servoName,
-                imu == null ? "missing" : "ok", limelight == null ? "missing" : "ok");
+                imu == null ? "missing" : orientation, limelight == null ? "missing" : "ok");
 
         while (opModeIsActive()) {
             double now = clock.seconds();
@@ -150,10 +163,15 @@ public class HiveAimOpMode extends LinearOpMode {
             }
 
             // ---------------- gyro ----------------
-            double heading = 0;
-            if (imu != null && HiveAimTuning.USE_HEADING) {
-                heading = HiveAimTuning.HEADING_SIGN
-                        * imu.getRobotYawPitchRollAngles().getYaw(AngleUnit.DEGREES);
+            // Always read, even when the gyro is not used for aiming, so the log can show whether
+            // it agrees with the camera.
+            double heading = 0, gyroYaw = 0, gyroPitch = 0, gyroRoll = 0;
+            if (imu != null) {
+                YawPitchRollAngles angles = imu.getRobotYawPitchRollAngles();
+                gyroYaw = angles.getYaw(AngleUnit.DEGREES);
+                gyroPitch = angles.getPitch(AngleUnit.DEGREES);
+                gyroRoll = angles.getRoll(AngleUnit.DEGREES);
+                if (HiveAimTuning.USE_HEADING) heading = HiveAimTuning.HEADING_SIGN * gyroYaw;
             }
 
             // ---------------- camera ----------------
@@ -198,10 +216,10 @@ public class HiveAimOpMode extends LinearOpMode {
             if (engaged && logTimer.seconds() >= 1.0 / Math.max(1.0, HiveAimTuning.LOG_HZ)) {
                 logTimer.reset();
                 RobotLog.ii(LOG_TAG, "AIM tx=%.2f tags=%d seen=%b bearing=%.2f heading=%.2f "
-                                + "yawRate=%.1f cmd=%.2f model=%.2f pos=%.4f age=%.3f step=%.2f goal=%.2f%s",
+                                + "yawRate=%.1f cmd=%.2f model=%.2f pos=%.4f age=%.3f step=%.2f goal=%.2f gyro=%.2f pitch=%.1f roll=%.1f%s",
                         aim.centerTx(), aim.tagsSeen(), seen, aim.bearingDeg(), heading,
                         aim.yawRate(), aim.commandDeg(), aim.modelDeg(), position, ageSec,
-                        aim.tagStepDeg(), aim.goalDeg(), aim.atLimit() ? " LIMIT" : "");
+                        aim.tagStepDeg(), aim.goalDeg(), gyroYaw, gyroPitch, gyroRoll, aim.atLimit() ? " LIMIT" : "");
             }
 
             // ---------------- telemetry ----------------

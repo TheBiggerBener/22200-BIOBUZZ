@@ -33,13 +33,21 @@ public class HiveAimTuning {
     // ---------------- aiming ----------------
     public static double FILTER        = 0.2;   // 0..1: how much each new picture corrects the aim. Lower = calmer.
     public static double JUMP_DEG      = 15.0;  // a correction bigger than this replaces the aim outright
-    public static double HOLD_DEG      = 1.0;   // robot not turning: leave the turret alone until the aim is off by this much
+    public static double HOLD_DEG      = 1.0;   // the aim must shift by this much before the turret starts to follow
+    public static double FOLLOW_SEC    = 0.4;   // then it keeps following until nothing has shifted for this long
     public static double MAX_TURRET_DEG_PER_SEC = 120.0; // the turret is never asked to move faster than this (servo max is about 150)
-    public static double DEADBAND_DEG  = 0.15;  // while the robot IS turning: ignore changes smaller than this
+    public static double DEADBAND_DEG  = 0.15;  // while following: ignore changes smaller than this
     public static double LOOKAHEAD_SEC = 0.05;  // while the robot turns: turret trails -> raise, runs ahead -> lower
 
     // ---------------- robot turning (the gyro) ----------------
-    public static boolean USE_HEADING  = true;  // false = ignore the gyro (aim only from the camera)
+    // OFF until the Control Hub's mounting is confirmed. On 12-03 the gyro reported only about
+    // half of the turning the camera saw, which is what a hub that is not mounted flat (or not the
+    // way LOGO_FACING / USB_FACING say) produces. With it off the turret aims from the camera alone.
+    public static boolean USE_HEADING  = false;
+    // How the Control Hub sits on the robot. Read when the OpMode is initialised (press INIT again
+    // after changing). Each is one of: UP DOWN FORWARD BACKWARD LEFT RIGHT
+    public static String  LOGO_FACING  = "UP";       // which way the REV logo faces
+    public static String  USB_FACING   = "FORWARD";  // which way the USB ports point
     public static double  YAW_WINDOW_SEC = 0.08; // turning speed is measured over this long. Longer = calmer, slower to react.
     public static double  YAW_RATE_FLOOR = 8.0;  // deg/s: slower than this counts as "not turning"
     public static double  HEADING_SIGN = 1.0;   // flip to -1 if the turret turns the WRONG way when the robot spins
