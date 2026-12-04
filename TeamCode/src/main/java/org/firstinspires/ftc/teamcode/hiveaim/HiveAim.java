@@ -103,7 +103,7 @@ public final class HiveAim {
             double window = clamp(HiveAimTuning.YAW_WINDOW_SEC, 0.02, 0.5);
             double past = headingAt(now - window);
             if (!Double.isNaN(past)) {
-                yawRate += 0.2 * (wrap(headingDeg - past) / window - yawRate);
+                yawRate += clamp(HiveAimTuning.YAW_SMOOTH, 0.05, 1.0) * (wrap(headingDeg - past) / window - yawRate);
             }
         }
         lastTime = now;

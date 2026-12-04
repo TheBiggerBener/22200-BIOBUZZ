@@ -117,6 +117,8 @@ public class HiveAimOpMode extends LinearOpMode {
         HiveAim aim = new HiveAim();
         double[] sentPower = {9, 9, 9, 9};   // nothing sent yet
         double sentPosition = -1;
+        int deadGyroLoops = 0;
+        boolean gyroDead = false;
         int loops = 0;
         double loopHz = 0;
         ElapsedTime rateTimer = new ElapsedTime();
@@ -183,8 +185,11 @@ public class HiveAimOpMode extends LinearOpMode {
                 gyroYaw = angles.getYaw(AngleUnit.DEGREES);
                 gyroPitch = angles.getPitch(AngleUnit.DEGREES);
                 gyroRoll = angles.getRoll(AngleUnit.DEGREES);
-                if (HiveAimTuning.USE_HEADING) heading = HiveAimTuning.HEADING_SIGN * gyroYaw;
-                if (HiveAimTuning.USE_HEADING && HiveAimTuning.USE_GYRO_RATE) {
+                // A gyro that answers exactly zero on every axis, loop after loop, is not answering.
+                if (gyroYaw == 0 && gyroPitch == 0 && gyroRoll == 0) deadGyroLoops++; else deadGyroLoops = 0;
+                gyroDead = deadGyroLoops > 100;
+                if (HiveAimTuning.USE_HEADING && !gyroDead) heading = HiveAimTuning.HEADING_SIGN * gyroYaw;
+                if (HiveAimTuning.USE_HEADING && HiveAimTuning.USE_GYRO_RATE && !gyroDead) {
                     gyroRate = HiveAimTuning.HEADING_SIGN
                             * imu.getRobotAngularVelocity(AngleUnit.DEGREES).zRotationRate;
                 }
@@ -246,10 +251,10 @@ public class HiveAimOpMode extends LinearOpMode {
             if (engaged && logTimer.seconds() >= 1.0 / Math.max(1.0, HiveAimTuning.LOG_HZ)) {
                 logTimer.reset();
                 RobotLog.ii(LOG_TAG, "AIM tx=%.2f tags=%d seen=%b bearing=%.2f heading=%.2f "
-                                + "yawRate=%.1f cmd=%.2f model=%.2f pos=%.4f age=%.3f step=%.2f goal=%.2f gyro=%.2f pitch=%.1f roll=%.1f hz=%.0f%s",
+                                + "yawRate=%.1f cmd=%.2f model=%.2f pos=%.4f age=%.3f step=%.2f goal=%.2f gyro=%.2f pitch=%.1f roll=%.1f hz=%.0f%s%s",
                         aim.centerTx(), aim.tagsSeen(), seen, aim.bearingDeg(), heading,
                         aim.yawRate(), aim.commandDeg(), aim.modelDeg(), position, ageSec,
-                        aim.tagStepDeg(), aim.goalDeg(), gyroYaw, gyroPitch, gyroRoll, loopHz, aim.atLimit() ? " LIMIT" : "");
+                        aim.tagStepDeg(), aim.goalDeg(), gyroYaw, gyroPitch, gyroRoll, loopHz, gyroDead ? " GYRO_DEAD" : "", aim.atLimit() ? " LIMIT" : "");
             }
 
             // ---------------- telemetry ----------------
@@ -261,6 +266,7 @@ public class HiveAimOpMode extends LinearOpMode {
             telemetry.addData("turret command deg", aim.commandDeg());
             telemetry.addData("servo position", position);
             telemetry.addData("robot heading", heading);
+            if (gyroDead) telemetry.addLine("!! GYRO NOT ANSWERING - aiming from the camera only. Stop and INIT again. !!");
             telemetry.addData("camera age ms", ageSec * 1000.0);
             telemetry.addData("loops per second", loopHz);
             if (aim.atLimit()) telemetry.addLine("TURRET AT ITS LIMIT - turn the robot toward the hive");
