@@ -42,6 +42,7 @@ public final class HiveAim {
     private int cIdx = 0, cCount = 0;
 
     private double commandDeg = 0;     // where the turret is being told to point
+    private double goalDeg = 0;        // where it should end up; commandDeg walks toward this
     private double modelDeg = 0;       // where the servo model says it actually is
 
     private boolean hasBearing = false;
@@ -60,7 +61,7 @@ public final class HiveAim {
     /** Forget everything. Call when the OpMode starts, with the turret at servo position 0.5. */
     public void reset() {
         hIdx = hCount = cIdx = cCount = 0;
-        commandDeg = modelDeg = 0;
+        commandDeg = modelDeg = goalDeg = 0;
         hasBearing = false;
         lastCaptureTime = lastSeenTime = -100;
         lastTime = -1;
@@ -128,8 +129,20 @@ public final class HiveAim {
             double turning = Math.abs(yawRate) < HiveAimTuning.YAW_RATE_FLOOR ? 0 : yawRate;
             double want = wrap(bearing - headingDeg - turning * HiveAimTuning.LOOKAHEAD_SEC);
             want = clamp(want, minDeg(), maxDeg());
-            if (Math.abs(want - commandDeg) > HiveAimTuning.DEADBAND_DEG) commandDeg = want;
+
+            // HOLD STILL when the aim is already close. The camera and the gyro both flicker by
+            // a degree or so, and chasing every flicker made the turret buzz (second run, 12-03).
+            // While the robot is not turning, the turret only moves once the aim is off by more
+            // than HOLD_DEG. While the robot IS turning it follows closely, down to DEADBAND_DEG.
+            double band = turning == 0 ? HiveAimTuning.HOLD_DEG : HiveAimTuning.DEADBAND_DEG;
+            if (Math.abs(want - goalDeg) > Math.max(0, band)) goalDeg = want;
+        } else {
+            goalDeg = commandDeg;
         }
+        // Move toward the goal no faster than the servo can really go, so the servo model above
+        // stays true: a command the servo cannot keep up with is a turret we have lost track of.
+        double maxMove = Math.abs(HiveAimTuning.MAX_TURRET_DEG_PER_SEC) * dt;
+        commandDeg += clamp(goalDeg - commandDeg, -maxMove, maxMove);
         cT[cIdx] = now;
         cDeg[cIdx] = commandDeg;
         cIdx = (cIdx + 1) % HIST;
@@ -159,6 +172,7 @@ public final class HiveAim {
     public double centerTx()           { return centerTx; }
     public double bearingDeg()         { return bearing; }
     public double commandDeg()         { return commandDeg; }
+    public double goalDeg()            { return goalDeg; }
     public double modelDeg()           { return modelDeg; }
     public double yawRate()            { return yawRate; }
     public double tagStepDeg()         { return stepDeg; }

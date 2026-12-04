@@ -195,13 +195,13 @@ public class HiveAimOpMode extends LinearOpMode {
 
             // ---------------- log, ten times a second while aiming ----------------
             boolean seen = aim.seenWithin(now, 0.25);
-            if (engaged && logTimer.seconds() >= 0.1) {
+            if (engaged && logTimer.seconds() >= 1.0 / Math.max(1.0, HiveAimTuning.LOG_HZ)) {
                 logTimer.reset();
                 RobotLog.ii(LOG_TAG, "AIM tx=%.2f tags=%d seen=%b bearing=%.2f heading=%.2f "
-                                + "yawRate=%.1f cmd=%.2f model=%.2f pos=%.4f age=%.3f step=%.2f%s",
+                                + "yawRate=%.1f cmd=%.2f model=%.2f pos=%.4f age=%.3f step=%.2f goal=%.2f%s",
                         aim.centerTx(), aim.tagsSeen(), seen, aim.bearingDeg(), heading,
                         aim.yawRate(), aim.commandDeg(), aim.modelDeg(), position, ageSec,
-                        aim.tagStepDeg(), aim.atLimit() ? " LIMIT" : "");
+                        aim.tagStepDeg(), aim.goalDeg(), aim.atLimit() ? " LIMIT" : "");
             }
 
             // ---------------- telemetry ----------------

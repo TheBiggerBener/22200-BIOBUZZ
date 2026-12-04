@@ -33,7 +33,9 @@ public class HiveAimTuning {
     // ---------------- aiming ----------------
     public static double FILTER        = 0.2;   // 0..1: how much each new picture corrects the aim. Lower = calmer.
     public static double JUMP_DEG      = 15.0;  // a correction bigger than this replaces the aim outright
-    public static double DEADBAND_DEG  = 0.15;  // ignore changes smaller than this (stops buzzing)
+    public static double HOLD_DEG      = 1.0;   // robot not turning: leave the turret alone until the aim is off by this much
+    public static double MAX_TURRET_DEG_PER_SEC = 120.0; // the turret is never asked to move faster than this (servo max is about 150)
+    public static double DEADBAND_DEG  = 0.15;  // while the robot IS turning: ignore changes smaller than this
     public static double LOOKAHEAD_SEC = 0.05;  // while the robot turns: turret trails -> raise, runs ahead -> lower
 
     // ---------------- robot turning (the gyro) ----------------
@@ -43,5 +45,6 @@ public class HiveAimTuning {
     public static double  HEADING_SIGN = 1.0;   // flip to -1 if the turret turns the WRONG way when the robot spins
 
     // ---------------- driver ----------------
-    public static double NUDGE_DEG_PER_SEC = 40.0; // gamepad 2 left stick: move the aim by hand
+    public static double NUDGE_DEG_PER_SEC = 40.0;
+    public static double LOG_HZ = 10.0;            // log lines per second while aiming. Set to 50 when a coach is diagnosing. // gamepad 2 left stick: move the aim by hand
 }
