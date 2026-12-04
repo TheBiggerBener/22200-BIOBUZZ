@@ -46,8 +46,10 @@ public class HiveAimTuning {
     public static boolean USE_HEADING  = false;
     // How the Control Hub sits on the robot. Read when the OpMode is initialised (press INIT again
     // after changing). Each is one of: UP DOWN FORWARD BACKWARD LEFT RIGHT
-    public static String  LOGO_FACING  = "UP";       // which way the REV logo faces
-    public static String  USB_FACING   = "FORWARD";  // which way the USB ports point
+    // Our hub stands on end: USB ports UP (coach checked 12-03). The logo cannot be seen, and for
+    // turning left/right it does not matter which sideways direction it faces, only what is up.
+    public static String  LOGO_FACING  = "FORWARD";  // which way the REV logo faces
+    public static String  USB_FACING   = "UP";       // which way the USB ports point
     public static double  YAW_WINDOW_SEC = 0.08; // turning speed is measured over this long. Longer = calmer, slower to react.
     public static double  YAW_RATE_FLOOR = 8.0;  // deg/s: slower than this counts as "not turning"
     public static double  HEADING_SIGN = 1.0;   // flip to -1 if the turret turns the WRONG way when the robot spins
