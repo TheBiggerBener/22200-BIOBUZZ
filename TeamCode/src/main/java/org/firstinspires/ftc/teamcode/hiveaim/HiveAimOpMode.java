@@ -147,7 +147,7 @@ public class HiveAimOpMode extends LinearOpMode {
             double y = deadzone(-gamepad1.left_stick_y);
             double x = deadzone(gamepad1.left_stick_x) * 1.1;
             double rot = deadzone(gamepad1.right_stick_x);
-            double speed = gamepad1.right_bumper ? 0.90 : gamepad1.left_bumper ? 0.25 : 0.50;
+            double speed = gamepad1.right_bumper ? 1.0 : gamepad1.left_bumper ? 0.25 : 0.50;
             double denom = Math.max(Math.abs(y) + Math.abs(x) + Math.abs(rot), 1.0);
             double[] power = {(y + x + rot) / denom, (y - x - rot) / denom,
                               (y - x + rot) / denom, (y + x - rot) / denom};
