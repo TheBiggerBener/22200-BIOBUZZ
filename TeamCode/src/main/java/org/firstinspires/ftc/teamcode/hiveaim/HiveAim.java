@@ -118,7 +118,13 @@ public final class HiveAim {
                 if (!hasBearing || Math.abs(change) > HiveAimTuning.JUMP_DEG) {
                     bearing = measured;
                 } else {
-                    bearing += clamp(HiveAimTuning.FILTER, 0.01, 1.0) * change;
+                    // Trust the camera LESS while the robot is turning. That is when its pictures
+                    // are worst (blurred, and any small timing error becomes degrees), and it is
+                    // exactly when the gyro is doing the work. On 12-03 the camera pushed the aim
+                    // around by about 3 degrees during 110 deg/s turns.
+                    double calm = Math.max(1.0, HiveAimTuning.TURN_CALM_DEG_PER_SEC);
+                    double trust = clamp(HiveAimTuning.FILTER, 0.01, 1.0) / (1.0 + Math.abs(yawRate) / calm);
+                    bearing += trust * change;
                 }
                 hasBearing = true;
                 lastCaptureTime = captureTime;

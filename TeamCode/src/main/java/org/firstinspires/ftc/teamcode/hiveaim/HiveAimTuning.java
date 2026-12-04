@@ -20,7 +20,8 @@ public class HiveAimTuning {
     public static boolean AIM_AT_CENTER  = true;
 
     // ---------------- the turret servo ----------------
-    public static double DEG_PER_POS       = 101.1; // degrees the turret turns for servo 0 -> 1 (measured 12-02)
+    public static double DEG_PER_POS       = 130.0; // degrees the turret turns for servo 0 -> 1. Checked against the gyro
+                                                    // on 12-03 (80 settled readings, fit 0.994): 1.29 x the earlier 101.1.
     public static double POS_SIGN          = 1.0;   // +1: a bigger servo number turns the turret LEFT (counter-clockwise)
     public static double TX_SIGN           = -1.0;  // -1: a tag right of centre means "turn right". Flip if it aims AWAY.
     public static double MIN_POS           = 0.0;   // the turret is never sent below this...
@@ -32,18 +33,18 @@ public class HiveAimTuning {
 
     // ---------------- aiming ----------------
     public static double FILTER        = 0.2;   // 0..1: how much each new picture corrects the aim. Lower = calmer.
+    public static double TURN_CALM_DEG_PER_SEC = 40.0; // while the robot turns this fast the camera counts half as much; faster, less still
     public static double JUMP_DEG      = 15.0;  // a correction bigger than this replaces the aim outright
     public static double HOLD_DEG      = 1.0;   // the aim must shift by this much before the turret starts to follow
     public static double FOLLOW_SEC    = 0.4;   // then it keeps following until nothing has shifted for this long
-    public static double MAX_TURRET_DEG_PER_SEC = 120.0; // the turret is never asked to move faster than this (servo max is about 150)
+    public static double MAX_TURRET_DEG_PER_SEC = 150.0; // the turret is never asked to move faster than this (servo max is about 150)
     public static double DEADBAND_DEG  = 0.15;  // while following: ignore changes smaller than this
     public static double LOOKAHEAD_SEC = 0.05;  // while the robot turns: turret trails -> raise, runs ahead -> lower
 
     // ---------------- robot turning (the gyro) ----------------
-    // OFF until the Control Hub's mounting is confirmed. On 12-03 the gyro reported only about
-    // half of the turning the camera saw, which is what a hub that is not mounted flat (or not the
-    // way LOGO_FACING / USB_FACING say) produces. With it off the turret aims from the camera alone.
-    public static boolean USE_HEADING  = false;
+    // ON: with the hub set as "USB ports up" the gyro and the camera agree (12-03, 0.95).
+    // false = aim from the camera alone (slower in turns, but needs no gyro).
+    public static boolean USE_HEADING  = true;
     // How the Control Hub sits on the robot. Read when the OpMode is initialised (press INIT again
     // after changing). Each is one of: UP DOWN FORWARD BACKWARD LEFT RIGHT
     // Our hub stands on end: USB ports UP (coach checked 12-03). The logo cannot be seen, and for

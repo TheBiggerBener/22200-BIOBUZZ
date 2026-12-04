@@ -34,7 +34,7 @@ import java.util.List;
  * Gamepad 1: drive (same as LlDrivemode). Left bumper slow, right bumper fast.
  * Gamepad 2: HOLD RIGHT BUMPER to aim. Let go and the turret holds still.
  *            left stick left/right = move the aim by hand
- *            Y = turret back to the middle and forget the aim
+ *            Y (bumper released) = turret back to the middle and forget the aim
  *
  * FIRST RUN, robot on blocks, a hive tag in front of the camera:
  *   1. Hold the right bumper. The turret should turn TOWARD the tag and stop on it.
@@ -198,7 +198,11 @@ public class HiveAimOpMode extends LinearOpMode {
 
             // ---------------- aim, gamepad 2 ----------------
             boolean engaged = gamepad2.right_bumper;
-            if (gamepad2.yWasPressed()) {
+            // Y re-centres the turret, but ONLY while the bumper is released. On 12-03 it was
+            // pressed 20 times in one run while aiming, and every press threw the turret to the
+            // middle and back.
+            boolean yPressed = gamepad2.yWasPressed();
+            if (yPressed && !engaged) {
                 aim.reset();
                 RobotLog.ii(LOG_TAG, "RESET by driver");
             }
