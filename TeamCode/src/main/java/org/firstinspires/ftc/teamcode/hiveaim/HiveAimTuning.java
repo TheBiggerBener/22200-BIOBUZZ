@@ -39,7 +39,8 @@ public class HiveAimTuning {
     public static double FOLLOW_SEC    = 0.4;   // then it keeps following until nothing has shifted for this long
     public static double MAX_TURRET_DEG_PER_SEC = 150.0; // the turret is never asked to move faster than this (servo max is about 150)
     public static double DEADBAND_DEG  = 0.15;  // while following: ignore changes smaller than this
-    public static double LOOKAHEAD_SEC = 0.05;  // while the robot turns: turret trails -> raise, runs ahead -> lower
+    public static double LOOKAHEAD_SEC = 0.06;  // aim this far ahead of the robot's turn, to cover the servo's delay.
+                                                // Turret trails in a turn -> raise. Runs ahead or kicks at the end -> lower.
 
     // ---------------- robot turning (the gyro) ----------------
     // ON: with the hub set as "USB ports up" the gyro and the camera agree (12-03, 0.95).
@@ -51,6 +52,7 @@ public class HiveAimTuning {
     // turning left/right it does not matter which sideways direction it faces, only what is up.
     public static String  LOGO_FACING  = "FORWARD";  // which way the REV logo faces
     public static String  USB_FACING   = "UP";       // which way the USB ports point
+    public static boolean USE_GYRO_RATE  = true;  // true = turning speed straight from the gyro (no delay)
     public static double  YAW_WINDOW_SEC = 0.08; // turning speed is measured over this long. Longer = calmer, slower to react.
     public static double  YAW_RATE_FLOOR = 8.0;  // deg/s: slower than this counts as "not turning"
     public static double  HEADING_SIGN = 1.0;   // flip to -1 if the turret turns the WRONG way when the robot spins

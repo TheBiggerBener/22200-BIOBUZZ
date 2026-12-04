@@ -55,6 +55,7 @@ public final class HiveAim {
     private double lastTime = -1;
     private double lastHeading = 0;
     private double yawRate = 0;        // deg/s
+    private double measuredYawRate = Double.NaN;   // straight from the gyro, when the OpMode supplies it
 
     private double stepDeg = Double.NaN;   // picture angle between neighbouring tags, learned
     private int tagsSeen = 0;
@@ -93,10 +94,17 @@ public final class HiveAim {
         // to the next: the gyro's last digit flickers, and a flicker of 0.2 degrees over a 3 ms
         // loop reads as 60 degrees a second. That false speed, times the look-ahead, shook the
         // turret by several degrees on the first run (12-03) with the robot standing still.
-        double window = clamp(HiveAimTuning.YAW_WINDOW_SEC, 0.02, 0.5);
-        double past = headingAt(now - window);
-        if (!Double.isNaN(past)) {
-            yawRate += 0.2 * (wrap(headingDeg - past) / window - yawRate);
+        if (!Double.isNaN(measuredYawRate)) {
+            // The gyro's own turning speed: no delay. Working it out from heading changes (below)
+            // runs about a tenth of a second late, which on 12-03 kept pushing the turret for a
+            // moment after each turn had already stopped.
+            yawRate += 0.6 * (measuredYawRate - yawRate);
+        } else {
+            double window = clamp(HiveAimTuning.YAW_WINDOW_SEC, 0.02, 0.5);
+            double past = headingAt(now - window);
+            if (!Double.isNaN(past)) {
+                yawRate += 0.2 * (wrap(headingDeg - past) / window - yawRate);
+            }
         }
         lastTime = now;
         lastHeading = headingDeg;
@@ -161,6 +169,11 @@ public final class HiveAim {
         cDeg[cIdx] = commandDeg;
         cIdx = (cIdx + 1) % HIST;
         if (cCount < HIST) cCount++;
+    }
+
+    /** Turning speed straight from the gyro, deg/s, left positive. Call before update(). NaN = not available. */
+    public void setMeasuredYawRate(double degPerSec) {
+        measuredYawRate = degPerSec;
     }
 
     /** Move the aim by hand (degrees, left positive). Works with or without a tag in view. */
