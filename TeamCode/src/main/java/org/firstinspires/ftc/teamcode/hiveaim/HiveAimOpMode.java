@@ -390,7 +390,7 @@ public class HiveAimOpMode extends LinearOpMode {
             if (!Double.isNaN(aim.centerTx())) lastHiveTx = aim.centerTx();
             boolean aimOk = !engaged || !aim.seenWithin(now, 1.0)
                     || (aim.seenWithin(now, HiveShotTuning.AIM_SEEN_SEC)
-                        && Math.abs(lastHiveTx) <= HiveShotTuning.AIM_TOL_DEG);
+                        && Math.abs(lastHiveTx) <= HiveShotTuning.aimTolDeg(shot.rangeIn()));
             shot.update(now, rangeNow, aimOk, wheelA, wheelB, rev && haveLauncher, fire && haveLauncher, manualSpeed);
 
             double wheel = shot.wheelSpeed();

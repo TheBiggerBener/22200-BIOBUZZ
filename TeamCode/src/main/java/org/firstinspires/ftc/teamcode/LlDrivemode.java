@@ -733,7 +733,7 @@ public class LlDrivemode extends LinearOpMode {
             // (hand speed): do not hold the shot back for a turret that has nothing to lock onto.
             boolean aimOk = !autoAim || !aim.seenWithin(aimNow, 1.0)
                     || (aim.seenWithin(aimNow, HiveShotTuning.AIM_SEEN_SEC)
-                        && Math.abs(lastHiveTx) <= HiveShotTuning.AIM_TOL_DEG);
+                        && Math.abs(lastHiveTx) <= HiveShotTuning.aimTolDeg(shot.rangeIn()));
             shot.update(aimNow, rangeNow, aimOk, wheelA, wheelB, rev, fire, launcher_velocity);
 
             double wheel = shot.wheelSpeed();

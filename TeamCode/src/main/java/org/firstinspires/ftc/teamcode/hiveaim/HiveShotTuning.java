@@ -78,4 +78,16 @@ public class HiveShotTuning {
     // false = wait for the wheels to settle after every ball (most accurate, about 0.6 s a ball).
     public static boolean RAPID_FIRE        = true;
     public static double RAPID_PAUSE_FRAC   = 0.30;
+
+    // HOW FAR OFF THE MIDDLE OF THE CELL A SHOT MAY BE. The cell opening is 20 in wide, so close in
+    // the turret can be many degrees off and the ball still goes in. The aim is good enough when it
+    // points within this many inches of the middle (never tighter than AIM_TOL_DEG).
+    // 12-05: with a fixed 3 degrees, 95% of the "wheels ready but nothing shoots" moments were this check.
+    public static double AIM_HALF_WIDTH_IN  = 6.0;
+
+    /** Degrees the turret may be off the hive middle at this distance (inches; NaN = not known). */
+    public static double aimTolDeg(double rangeIn) {
+        if (Double.isNaN(rangeIn) || rangeIn <= 1) return AIM_TOL_DEG;
+        return Math.max(AIM_TOL_DEG, Math.toDegrees(Math.atan(AIM_HALF_WIDTH_IN / rangeIn)));
+    }
 }
