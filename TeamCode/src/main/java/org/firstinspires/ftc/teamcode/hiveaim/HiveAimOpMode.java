@@ -44,7 +44,7 @@ import java.util.List;
  *                 wheels ON:  FIRE. Nothing feeds until the wheels are at speed (and, with aiming
  *                             on, the turret is on the hive); then the blocker opens and the
  *                             intake feeds. If the wheels slow down it pauses until they recover.
- *            LEFT TRIGGER = intake backwards       B = open / close the blocker by hand
+ *            LEFT TRIGGER = intake backwards       HOLD B = blocker open by hand    
  *            dpad up / down = wheel speed +/- 20      dpad right / left = +/- 100
  *                 (with the shot table in charge, the dpad trims every table speed instead)
  *            START = fast recovery on / off (our own speed-control numbers for the shooter)
@@ -340,11 +340,8 @@ public class HiveAimOpMode extends LinearOpMode {
             boolean rev = gamepad2.right_bumper;
             boolean fire = rev && gamepad2.right_trigger > 0.5;
             double collect = rev ? 0 : gamepad2.right_trigger;
-            if (gamepad2.bWasPressed()) {
-                handBlocker = !handBlocker;
-                RobotLog.ii(LOG_TAG, "BLOCKER by hand: %s", handBlocker ? "open" : "closed");
-            }
-            if (fire) handBlocker = false;   // the shooter loop owns the blocker while firing
+            // Open ONLY while B is held (drivers asked 12-05), so they always know where it is.
+            handBlocker = gamepad2.b && !fire;
             // The dpad changes the hand-picked speed, or - while the table is in charge - the
             // trim that is added to every table speed.
             double step = (gamepad2.dpadUpWasPressed() ? HiveShotTuning.MANUAL_STEP : 0)
@@ -472,7 +469,7 @@ public class HiveAimOpMode extends LinearOpMode {
             telemetry.addData("fast recovery (START)", fastApplied ? "ON" : "off");
             telemetry.addData("wheel speed now", "%.0f / %.0f", Math.abs(wheelA), Math.abs(wheelB));
             telemetry.addData("feed pauses this run", shot.pauses());
-            telemetry.addData("blocker", shot.blockerOpen() ? "OPEN (firing)" : handBlocker ? "OPEN by hand (B)" : "closed");
+            telemetry.addData("blocker", shot.blockerOpen() ? "OPEN (firing)" : handBlocker ? "OPEN while B is held" : "closed");
             telemetry.addData("camera up/down angle to hive (ty)", tyCount > 0 ? String.format("%.2f", hiveTy) : "no hive tag");
             if (HiveShotTuning.CAL_DISTANCE_IN > 0 && HiveShotTuning.CAMERA_HEIGHT_IN > 0 && tyCount > 0) {
                 telemetry.addData("camera tilt would be", "%.1f deg (put this in CAMERA_PITCH_DEG)",

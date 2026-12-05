@@ -318,6 +318,8 @@ public class LlDrivemode extends LinearOpMode {
         HiveShotTuning.TABLE_TRIM = 0;   // a trim left over from the test mode must not follow us here
         launcher_velocity = 920.0;
         boolean handBlocker = false;
+        double sentLight = -1;
+        if (rgbLight == null) rgbLight = hardwareMap.tryGet(Servo.class, "rgb");
         double lastHiveTx = Double.NaN;
         double wheelA = 0, wheelB = 0;
         double sentWheel = -1, sentIntake = 0, sentBlocker = -1;
@@ -528,9 +530,17 @@ public class LlDrivemode extends LinearOpMode {
             //  changes the launcher speed - it fought with the aim nudge on the same stick)
 
             if (runtimew.seconds() > 0.05 && rgbLight != null) {
-                poss = 0.48 + 0.20 * Math.sin(getRuntime()*2*Math.PI*0.25);
-                poss = Math.max(0.28, Math.min(0.68, poss));
-                rgbLight.setPosition(poss);
+                // The light tells the drivers what the shooter is doing, from across the field:
+                //   RED = blocker open by hand (B)     BLUE = firing
+                //   GREEN = ready, pull the trigger    YELLOW = wheels spinning up     off = idle
+                poss = handBlocker ? 0.279
+                        : shot.blockerOpen() ? 0.611
+                        : shot.ready() ? 0.500
+                        : shot.wheelSpeed() > 0 ? 0.388 : 0.0;
+                if (poss != sentLight) {
+                    rgbLight.setPosition(poss);
+                    sentLight = poss;
+                }
                 runtimew.reset();
             }
 
@@ -683,8 +693,9 @@ public class LlDrivemode extends LinearOpMode {
             boolean rev = gamepad2.right_bumper && haveLauncher;
             boolean fire = rev && gamepad2.right_trigger > 0.5;
             boolean unjam = !rev && gamepad2.left_bumper && haveLauncher;
-            if (gamepad2.bWasPressed()) handBlocker = !handBlocker;
-            if (fire) handBlocker = false;   // the shooter loop owns the blocker while firing
+            // Drivers asked (12-05): the blocker is open ONLY while B is held, so they always
+            // know where it is. Let go and it blocks again.
+            handBlocker = gamepad2.b && !fire;
             if (rev) {
                 wheelA = launcher.getVelocity();
                 wheelB = launcher2.getVelocity();
@@ -750,7 +761,7 @@ public class LlDrivemode extends LinearOpMode {
             telemetry.addData("wheel speed wanted", "%.0f (%s)", rev ? wheel : launcher_velocity,
                     shot.speedFromTable() ? "shot table" : "hand speed, dpad left/right/down");
             telemetry.addData("wheel speed now", "%.0f / %.0f", Math.abs(wheelA), Math.abs(wheelB));
-            telemetry.addData("blocker", shot.blockerOpen() ? "OPEN (firing)" : handBlocker ? "OPEN by hand (B)" : "closed");
+            telemetry.addData("blocker", shot.blockerOpen() ? "OPEN (firing)" : handBlocker ? "OPEN while B is held" : "closed");
             telemetry.addLine();
             telemetry.addData("HIVE AIM (gp2 A)", turretServo == null
                     ? "NO 'yaw'/'turret' SERVO IN CONFIG"
