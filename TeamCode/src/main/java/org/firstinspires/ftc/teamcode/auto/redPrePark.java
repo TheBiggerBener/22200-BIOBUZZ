@@ -1,7 +1,3 @@
-/*
-THIS FILE IS FOR PARKING ON THE BLUE BOX
- */
-
 package org.firstinspires.ftc.teamcode.auto;
 
 import static com.pedropathing.api.Paths.line;
@@ -14,8 +10,8 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
-@Autonomous
-public class bluePark extends OpMode {
+@Autonomous(name="redPrePark", group="auto")
+public class redPrePark extends OpMode {
     private ElapsedTime pathTimer, opModeTimer; // 2. Change timer type to ElapsedTime
     private Follower follower;
     private final PoseFactory poseFactory = PoseFactory.degrees();
@@ -23,20 +19,36 @@ public class bluePark extends OpMode {
     private Path Path1;
 
     public enum PathState {
+        SHOOT_PRELOAD,
         PARK,
         COMPLETED,
     }
 
     private PathState pathState;
 
-        private final Pose start = poseFactory.of(131.397, 64.3912, -90);
-    private final Pose point1 = poseFactory.of(131.397, 43.3912, -90);
+    private final Pose start = poseFactory.of(52.2406, 9.8797, 90);
+    private final Pose point1 = poseFactory.of(7.9631, 96.5683, 90);
+
     public void buildPaths() {
         Path1 = line(start, point1).linear(start, point1);
     }
 
     public void statePathUpdate() {
         switch(pathState) {
+            case SHOOT_PRELOAD:
+                if (!follower.isBusy()) {
+                    take.launcher.setVelocity(1500.0);
+                    take.launcher2.setVelocity(1500.0);
+                    take.intakeBalls();
+
+                    if (pathTimer.seconds() > 4.0) {
+                        take.launcher.setVelocity(0.0);
+                        take.launcher2.setVelocity(0.0);
+                        take.stopBalls();
+                        setPathState(PathState.PARK);
+                    }
+                }
+                break;
             case PARK:
                 if (!follower.isBusy()) {
                     follower.follow(Path1);
@@ -82,4 +94,5 @@ public class bluePark extends OpMode {
         telemetry.addData("path time in seconds", pathTimer.seconds());
 
     }
+
 }

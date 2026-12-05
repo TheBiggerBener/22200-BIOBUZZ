@@ -1,71 +1,73 @@
 package org.firstinspires.ftc.teamcode.auto;
 
+import com.pedropathing.follower.Follower;
+import com.qualcomm.robotcore.eventloop.opmode.OpMode;
+import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.pedropathing.api.Paths;
 import com.pedropathing.api.PoseFactory;
-import com.pedropathing.follower.Follower;
+import com.qualcomm.robotcore.util.ElapsedTime;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
-import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
-import com.qualcomm.robotcore.eventloop.opmode.OpMode;
-import com.qualcomm.robotcore.util.ElapsedTime;
 
-@Autonomous(name = "bluePreGarden", group = "auto")
-public class bluePreGarden extends OpMode {
+@Autonomous(name="bluePreGRABGardenPark", group="auto")
+public class bluePreGRABGardenPark extends OpMode {
     private ElapsedTime pathTimer, opModeTimer;
     private Follower follower;
     private intakeOuttake take;
-
+    private Path Path1, Path2, Path3;
 
     public enum PathState {
-        SHOOT,
-        GARDENBALLS,
-        TRAVELDOWN,
+        SHOOT_PRELOAD,
+        PICK_GARDEN,
+        BACK_UP,
         PARK,
         COMPLETED,
-    }// state machine to keep track of diff paths
+    }
 
     private PathState pathState;
 
     private final PoseFactory poseFactory = PoseFactory.degrees();
 
-    private final Pose start = poseFactory.of(82.2, 136, -90);
-    private final Pose point1 = poseFactory.of(132, 136, 0);
-    private final Pose point2 = poseFactory.of(112.42, 69.8, 0);
-    private final Pose point3Start = poseFactory.of(112.42, 69.8, 0);
-    private final Pose point3 = poseFactory.of(131.06, 45.83, 0);
-    private Path Path1, Path2, Path3;
+    private final Pose start = poseFactory.of(85, 133, 90);
+    private final Pose point1 = poseFactory.of(134, 133, 90);
+    private final Pose point2Start = poseFactory.of(134, 133, 90);
 
+    private final Pose point2 = poseFactory.of(103.8739, 133, 0);
+    private final Pose point3Start  = poseFactory.of(103.8739, 133, 0);
+    private final Pose point3 = poseFactory.of(129.2061, 49.134, 106.8073);
 
     public void buildPaths() {
         Path1 = Paths.line(start, point1).linear(start, point1);
-        Path2 = Paths.line(point1, point2).constant(point2);
+        Path2 = Paths.line(point2Start, point2).linear(point2Start, point2);
         Path3 = Paths.line(point3Start, point3).linear(point3Start, point3);
     }
 
     public void statePathUpdate() {
         switch (pathState) {
-            case SHOOT:
+            case SHOOT_PRELOAD:
                 if (!follower.isBusy()) {
-                    //take.launcher.setVelocity(1580.0);
+                    take.launcher.setVelocity(1580.0);
+                    take.intakeBalls();
                     // take.turnToTag(true, true);
-                    if (pathTimer.seconds() > 2.0) {
-                        setPathState(PathState.GARDENBALLS);
+                    if (pathTimer.seconds() > 3.0) {
+                        setPathState(PathState.PICK_GARDEN);
                     }
                 }
                 break;
-            case GARDENBALLS:
+            case PICK_GARDEN:
                 // Wait for path to complete, then shoot
                 if (!follower.isBusy() && pathTimer.seconds() > 0.5) {
+                    take.launcher.setVelocity(0.0);
                     take.intakeBalls();
                     follower.follow(Path1);
-                    setPathState(PathState.TRAVELDOWN);
+                    setPathState(PathState.BACK_UP);
                 }
                 break;
-            case TRAVELDOWN:
+            case BACK_UP:
                 // Start path to grab first 3 samples
                 if (!follower.isBusy() && pathTimer.seconds() > 0.75) {
-                    follower.follow(Path2);
                     take.stopBalls();
+                    follower.follow(Path2);
                     setPathState(PathState.PARK);
                 }
                 break;
@@ -90,7 +92,7 @@ public class bluePreGarden extends OpMode {
     }
 
     public void init() {
-        pathState = PathState.SHOOT;
+        pathState = PathState.SHOOT_PRELOAD;
         pathTimer = new ElapsedTime();
         opModeTimer = new ElapsedTime();
         follower = Constants.createFollower(hardwareMap); // TODO IN Constants.java

@@ -16,22 +16,21 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
-@Autonomous
-public class redGarden extends OpMode {
+@Autonomous(name="redPreGardenFlowerPark", group="auto")
+public class redPreGardenFlowerPark extends OpMode {
     private ElapsedTime pathTimer, opModeTimer; // 2. Change timer type to ElapsedTime
     private Follower follower;
     private final PoseFactory poseFactory = PoseFactory.degrees();
     private intakeOuttake take;
     private Path Path1, Path2, Path3, Path4;
 
-
     public enum PathState {
-        SHOOT_FIRST_BATCH,
+        SHOOT_PRELOAD,
         PICK_GARDEN,
         TRAVEL_ACROSS,
-        SHOOT_SECOND_BATCH,
+        SHOOT_GARDEN,
         PICK_FLOWER,
-        SHOOT_THIRD_BATCH,
+        SHOOT_FLOWER,
         PARK,
         COMPLETED,
     }
@@ -40,12 +39,12 @@ public class redGarden extends OpMode {
 
     private final Pose start = poseFactory.of(56, 8, 180);
     private final Pose point1 = poseFactory.of(9, 8, 180);
-    private final Pose point2Start = poseFactory.of(9, 8, 75);
-    private final Pose point2 = poseFactory.of(41.5113, 123.3625, 75);
+    private final Pose point2Start = poseFactory.of(9, 8, 90);
+    private final Pose point2 = poseFactory.of(41.5113, 123.3625, 90);
     private final Pose point3Start = poseFactory.of(41.5113, 123.3625, 90);
     private final Pose point3 = poseFactory.of(46.6524, 130.2456, 90);
     private final Pose point4Start = poseFactory.of(46.6524, 130.2456, 90);
-    private final Pose point4 = poseFactory.of(10.7919, 113.6986, 90);
+    private final Pose point4 = poseFactory.of(10.7919, 113.6986, 0);
     public void buildPaths() {
         Path1 = line(start, point1).linear(start, point1);
         Path2 = line(point2Start, point2).linear(point2Start, point2);
@@ -55,7 +54,7 @@ public class redGarden extends OpMode {
 
     public void statePathUpdate() {
         switch(pathState) {
-            case SHOOT_FIRST_BATCH:
+            case SHOOT_PRELOAD:
                 if (!follower.isBusy()) {
                     // temporary - might have 2 motors
                     take.launcher.setVelocity(1580.0);
@@ -82,11 +81,11 @@ public class redGarden extends OpMode {
             case TRAVEL_ACROSS:
                 if (!follower.isBusy() && pathTimer.seconds() > 4.5) {
                     follower.follow(Path2);
-                    setPathState(PathState.SHOOT_SECOND_BATCH);
+                    setPathState(PathState.SHOOT_GARDEN);
                 }
                 break;
 
-            case SHOOT_SECOND_BATCH:
+            case SHOOT_GARDEN:
                 if (!follower.isBusy()) {
                     // temporary - might have 2 motors
                     take.launcher.setVelocity(1580.0);
@@ -106,11 +105,11 @@ public class redGarden extends OpMode {
                 if (!follower.isBusy() && pathTimer.seconds() > 0.75) {
                     take.intake.setPower(1.0);
                     follower.follow(Path3);
-                    setPathState(PathState.SHOOT_THIRD_BATCH);
+                    setPathState(PathState.SHOOT_FLOWER);
                 }
                 break;
 
-            case SHOOT_THIRD_BATCH:
+            case SHOOT_FLOWER:
                 if (follower.isBusy()) {
                     // temporary - might have 2 motors
                     take.launcher.setVelocity(1580.0);
@@ -147,7 +146,7 @@ public class redGarden extends OpMode {
     }
 
     public void init() {
-        pathState = PathState.SHOOT_FIRST_BATCH;
+        pathState = PathState.SHOOT_PRELOAD;
         pathTimer = new ElapsedTime();
         opModeTimer = new ElapsedTime();
         follower = Constants.createFollower(hardwareMap);

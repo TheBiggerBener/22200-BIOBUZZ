@@ -11,7 +11,7 @@ import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.hardware.AnalogInput;
-
+import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 
 // For limelight
 import com.qualcomm.hardware.limelightvision.Limelight3A;

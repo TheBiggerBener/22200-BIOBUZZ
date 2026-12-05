@@ -16,28 +16,90 @@ import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 @TeleOp(name="PLL 1: Sensors only",group="Power Potatoes")
 public final class PllSensorsOnly extends LinearOpMode {
     @Override public void runOpMode() {
-        Limelight3A ll=hardwareMap.get(Limelight3A.class,"limelight");
-        DigitalChannel beam=hardwareMap.get(DigitalChannel.class,"throat");
-        beam.setMode(DigitalChannel.Mode.INPUT);
-        GoBildaPinpointDriver odo=hardwareMap.get(GoBildaPinpointDriver.class,"pinpoint");
-        ll.setPollRateHz(100);ll.pipelineSwitch(0);ll.start();
-        telemetry.addLine("Read-only. Deploy pods; configure Pinpoint before trusting distances.");
+        // tryGet, not get: this is a DIAGNOSTIC OpMode, so a sensor this robot does not
+        // have must not stop the rest of it running. pp.xml has no "throat" beam-break -
+        // that was planned for the intake and is not wired - so get() threw at init and
+        // killed the OpMode before it read anything.
+        Limelight3A ll=hardwareMap.tryGet(Limelight3A.class,"limelight");
+        DigitalChannel beam=hardwareMap.tryGet(DigitalChannel.class,"throat");
+        if(beam!=null) beam.setMode(DigitalChannel.Mode.INPUT);
+        // pp.xml configures the Pinpoint as "odo", not "pinpoint". tryGet so a config
+        // without it shows a clear message instead of crashing on init.
+        GoBildaPinpointDriver odo=hardwareMap.tryGet(GoBildaPinpointDriver.class,"odo");
+        if(ll!=null){ll.setPollRateHz(100);ll.pipelineSwitch(0);ll.start();}
+
+        // The Pinpoint forgets its settings on every power cycle, so they must be set
+        // every run or the distances it reports are meaningless. These match
+        // auto/Constants.java exactly - this OpMode is here to CHECK that config, so it
+        // must not quietly use a different one.
+        if (odo != null) {
+            odo.setEncoderResolution(33.396, DistanceUnit.MM);   // measured; matches auto/Constants.java
+            odo.setOffsets(-40.213, -109.378, DistanceUnit.MM);
+            odo.setEncoderDirections(GoBildaPinpointDriver.EncoderDirection.REVERSED,
+                                     GoBildaPinpointDriver.EncoderDirection.REVERSED);
+            odo.resetPosAndIMU();
+        }
+
+        telemetry.addLine(odo == null
+                ? "NO PINPOINT named 'odo' in this config - load pp.xml on the Driver Station."
+                : "Read-only. ODOMETRY CHECK: hold the robot still, press START, then push it"
+                  + " straight forward exactly the push distance shown and read the verdict.");
+        telemetry.addLine("gamepad1: A = zero the pods   dpad U/D = change push distance");
         telemetry.update();waitForStart();
+
+        double pushInches = 24.0;
         try {
             while(opModeIsActive()) {
                 // Use this only if the existing TeleOp owns MANUAL cache mode; no mode changed here.
                 for(LynxModule hub:hardwareMap.getAll(LynxModule.class))
                     if(hub.getBulkCachingMode()==LynxModule.BulkCachingMode.MANUAL)hub.clearBulkCache();
-                odo.update();
-                telemetry.addData("Pinpoint status",odo.getDeviceStatus());
-                telemetry.addData("Pose (uncalibrated until setup)","x %.3f y %.3f heading %.1f",
-                    odo.getPosition().getX(DistanceUnit.METER),odo.getPosition().getY(DistanceUnit.METER),
-                    odo.getPosition().getHeading(AngleUnit.DEGREES));
-                telemetry.addData("Throat HIGH = ball",beam.getState());
+                if (odo == null) {
+                    telemetry.addLine("NO PINPOINT named 'odo' - nothing to measure.");
+                } else {
+                    odo.update();
+                    if (gamepad1.aWasPressed()) odo.resetPosAndIMU();
+                    if (gamepad1.dpadUpWasPressed())   pushInches += 6.0;
+                    if (gamepad1.dpadDownWasPressed()) pushInches = Math.max(6.0, pushInches - 6.0);
+
+                    telemetry.addData("Pinpoint status",odo.getDeviceStatus());
+                    telemetry.addData("Pose (inch)","x %.2f  y %.2f  heading %.1f deg",
+                        odo.getPosX(DistanceUnit.INCH), odo.getPosY(DistanceUnit.INCH),
+                        odo.getHeading(AngleUnit.DEGREES));
+
+                    // Raw ticks are the one reading the pod-type setting cannot distort:
+                    // ticks come straight off the encoder. Dividing them by the distance
+                    // actually travelled gives the pod's TRUE ticks/mm, which says which
+                    // pod is really on the robot regardless of what the config claims.
+                    int tx = odo.getEncoderX(), ty = odo.getEncoderY();
+                    telemetry.addLine();
+                    telemetry.addLine("--- ODOMETRY CHECK ---");
+                    telemetry.addData("raw ticks X / Y", tx + " / " + ty);
+                    telemetry.addData("push distance (dpad U/D)","%.0f in", pushInches);
+                    telemetry.addData("config says","MEASURED 33.396 ticks/mm");
+
+                    double impliedPerMm = Math.abs(tx) / (pushInches * 25.4);
+                    if (Math.abs(tx) < 100) {
+                        telemetry.addLine("push the robot forward to measure");
+                    } else {
+                        telemetry.addData("implied ticks/mm","%.3f", impliedPerMm);
+                        // Compare against the MEASURED value now in auto/Constants.java,
+                        // not the goBILDA presets - neither preset matches these pods.
+                        double off = impliedPerMm - 19.89;
+                        telemetry.addData("vs config (33.396)", "%+.3f ticks/mm  %s",
+                                off, Math.abs(off) < 0.5 ? "AGREES" : "DISAGREES - remeasure");
+                        telemetry.addData("for reference", "4-BAR 19.894 / SWINGARM 13.263");
+                        telemetry.addData("reported vs actual","%.2f in reported for %.0f in pushed  (x%.2f)",
+                                odo.getPosX(DistanceUnit.INCH), pushInches,
+                                odo.getPosX(DistanceUnit.INCH) / pushInches);
+                    }
+                    telemetry.addLine();
+                }
+                telemetry.addData("Throat HIGH = ball",beam==null?"no \"throat\" in this config":beam.getState());
                 double voltage=Double.POSITIVE_INFINITY;
                 for(VoltageSensor v:hardwareMap.voltageSensor)if(v.getVoltage()>0)voltage=Math.min(voltage,v.getVoltage());
                 telemetry.addData("Hub voltage",Double.isFinite(voltage)?voltage:Double.NaN);
-                LLResult r=ll.getLatestResult();
+                LLResult r=ll==null?null:ll.getLatestResult();
+                if(ll==null) telemetry.addLine("no \"limelight\" in this config");
                 if(r!=null) {
                     telemetry.addData("LL valid/pipeline",r.isValid()+" / "+r.getPipelineIndex());
                     telemetry.addData("Receipt age ms",r.getStaleness());
@@ -49,6 +111,6 @@ public final class PllSensorsOnly extends LinearOpMode {
                 }
                 telemetry.update();idle();
             }
-        } finally {ll.stop();}
+        } finally {if(ll!=null)ll.stop();}
     }
 }

@@ -9,6 +9,7 @@ import com.qualcomm.hardware.limelightvision.Limelight3A;
 import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
+import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.IMU;
@@ -19,7 +20,6 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.RobotLog;
 
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
-import org.firstinspires.ftc.teamcode.GoBildaPinpointDriver;
 import org.firstinspires.ftc.teamcode.auto.TagDistance;
 
 import java.util.List;
@@ -160,8 +160,8 @@ public class HiveAimOpMode extends LinearOpMode {
         double[] sentPower = {9, 9, 9, 9};   // nothing sent yet
         double sentPosition = -1;
         // The Pinpoint has its own gyro, which does not drop out the way the Control Hub one does.
+        // "odo" is the one name this robot uses for the Pinpoint, everywhere.
         GoBildaPinpointDriver pinpoint = hardwareMap.tryGet(GoBildaPinpointDriver.class, "odo");
-        if (pinpoint == null) pinpoint = hardwareMap.tryGet(GoBildaPinpointDriver.class, "pinpoint");
         GyroGuard gyro = new GyroGuard(imu, imuParameters, pinpoint);
         boolean gyroDead = false;
         int loops = 0;
@@ -176,7 +176,7 @@ public class HiveAimOpMode extends LinearOpMode {
         telemetry.addLine("=== Hive Aim ===");
         telemetry.addData("servo", servoName);
         telemetry.addData("gyro", imu == null ? "MISSING - aiming from the camera only" : "ok, hub set as " + orientation);
-        telemetry.addData("pinpoint", pinpoint == null ? "not found (looked for odo, pinpoint) - using the hub gyro" : "found - heading comes from it");
+        telemetry.addData("pinpoint", pinpoint == null ? "not found (looked for odo) - using the hub gyro" : "found - heading comes from it");
         telemetry.addData("limelight", limelight == null ? "MISSING - cannot aim" : "ok");
         telemetry.addData("shooter", haveLauncher ? "ok" : "MISSING launcherMotor / launcherMotor2");
         telemetry.addData("intake", haveIntake ? "ok" : "MISSING intake / intake2");

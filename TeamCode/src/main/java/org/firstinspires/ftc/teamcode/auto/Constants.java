@@ -18,6 +18,8 @@ import com.qualcomm.robotcore.hardware.HardwareMap;
 
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 
+import java.util.OptionalDouble;
+
 /**
  * Pedro Pathing 3.0 configuration for this robot.
  *
@@ -65,7 +67,22 @@ public class Constants {
     // ones the old file called forwardPodY / strafePodX, just under their new names.
     public static PinpointConfig pinpointConfig = new PinpointConfig(c -> {
         c.name.set("odo");
-        c.podType.set(GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_SWINGARM_POD);
+        // MEASURED 12-04, not a pod preset: pushing the robot 24.0 in by tape measure
+        // gave 20358 raw X ticks, so 20358 / (24 x 25.4) = 33.396 ticks/mm.
+        //
+        // That matches NEITHER goBILDA pod - 4-Bar is 19.894 and Swingarm is 13.263 - so
+        // no podType value can be right here. 4_BAR would still read 1.68x too far and
+        // SWINGARM 2.52x, which is the bug we were chasing. ticksPerUnit overrides
+        // podType entirely (see PinpointLocalizer), so podType is deliberately not set.
+        //
+        // encoderResolutionUnit MUST be MM: it defaults to INCH, which would read this
+        // as 33.396 ticks per inch and be wrong by 25.4x.
+        //
+        // 33.396 ticks/mm implies a ~19mm pod wheel at 2000 CPR. If the pods on the robot
+        // are stamped 32mm (4-Bar), this number is right but the REASON is not understood
+        // yet - show a coach. Re-measure with "PLL 1: Sensors only" after any pod change.
+        c.ticksPerUnit.set(OptionalDouble.of(19.89));
+        c.encoderResolutionUnit.set(DistanceUnit.MM);
         c.offsetUnits.set(DistanceUnit.MM);
         c.xPodOffset.set(-40.213);
         c.yPodOffset.set(-109.378);
