@@ -19,6 +19,7 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.RobotLog;
 
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
+import org.firstinspires.ftc.teamcode.GoBildaPinpointDriver;
 import org.firstinspires.ftc.teamcode.auto.TagDistance;
 
 import java.util.List;
@@ -120,7 +121,10 @@ public class HiveAimOpMode extends LinearOpMode {
         HiveAim aim = new HiveAim();
         double[] sentPower = {9, 9, 9, 9};   // nothing sent yet
         double sentPosition = -1;
-        GyroGuard gyro = new GyroGuard(imu, imuParameters);
+        // The Pinpoint has its own gyro, which does not drop out the way the Control Hub one does.
+        GoBildaPinpointDriver pinpoint = hardwareMap.tryGet(GoBildaPinpointDriver.class, "odo");
+        if (pinpoint == null) pinpoint = hardwareMap.tryGet(GoBildaPinpointDriver.class, "pinpoint");
+        GyroGuard gyro = new GyroGuard(imu, imuParameters, pinpoint);
         boolean gyroDead = false;
         int loops = 0;
         double loopHz = 0;
@@ -133,6 +137,7 @@ public class HiveAimOpMode extends LinearOpMode {
         telemetry.addLine("=== Hive Aim ===");
         telemetry.addData("servo", servoName);
         telemetry.addData("gyro", imu == null ? "MISSING - aiming from the camera only" : "ok, hub set as " + orientation);
+        telemetry.addData("pinpoint", pinpoint == null ? "not found (looked for odo, pinpoint) - using the hub gyro" : "found - heading comes from it");
         telemetry.addData("limelight", limelight == null ? "MISSING - cannot aim" : "ok");
         telemetry.addLine("Gamepad 2: HOLD RIGHT BUMPER to aim.");
         telemetry.update();
@@ -183,7 +188,7 @@ public class HiveAimOpMode extends LinearOpMode {
             // it agrees with the camera.
             double heading = 0, gyroYaw = 0, gyroPitch = 0, gyroRoll = 0;
             double gyroRate = Double.NaN;
-            if (imu != null) {
+            if (imu != null || pinpoint != null) {
                 // GyroGuard never hands back the gyro's false zero: it holds the last good heading
                 // through a dropout and restarts the gyro by itself.
                 double guarded = gyro.heading(now);
@@ -194,7 +199,7 @@ public class HiveAimOpMode extends LinearOpMode {
                 if (HiveAimTuning.USE_HEADING) heading = HiveAimTuning.HEADING_SIGN * guarded;
                 // Driver restart: gamepad 2 BACK. Also happens by itself every few seconds while out.
                 if (gamepad2.backWasPressed()) gyro.restart(now);
-                if (HiveAimTuning.USE_HEADING && HiveAimTuning.USE_GYRO_RATE && !gyroDead) {
+                if (imu != null && HiveAimTuning.USE_HEADING && HiveAimTuning.USE_GYRO_RATE && !gyroDead) {
                     gyroRate = HiveAimTuning.HEADING_SIGN
                             * imu.getRobotAngularVelocity(AngleUnit.DEGREES).zRotationRate;
                 }
@@ -272,6 +277,7 @@ public class HiveAimOpMode extends LinearOpMode {
             telemetry.addData("servo position", position);
             telemetry.addData("robot heading", heading);
             if (gyroDead) telemetry.addLine("!! GYRO OUT - holding last heading, restarting it. Aim is from the camera. !!");
+            telemetry.addData("heading from", gyro.source());
             telemetry.addData("gyro dropouts / restarts", gyro.dropouts() + " / " + gyro.restarts());
             telemetry.addData("camera age ms", ageSec * 1000.0);
             telemetry.addData("loops per second", loopHz);

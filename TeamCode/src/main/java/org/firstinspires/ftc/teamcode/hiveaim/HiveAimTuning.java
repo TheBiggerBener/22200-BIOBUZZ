@@ -49,6 +49,9 @@ public class HiveAimTuning {
     // The hub's gyro is known to drop out mid-run (static shock, voltage dip). GyroGuard holds
     // the heading through a dropout and restarts the gyro. If the restart makes the robot
     // hesitate while driving, set GYRO_AUTO_RESTART to false and use gamepad 2 BACK instead.
+    // Take the heading from the goBILDA Pinpoint when the robot has one (the Control Hub gyro is
+    // then only the backup). Set false to go back to the Control Hub gyro.
+    public static boolean USE_PINPOINT           = true;
     public static boolean GYRO_AUTO_RESTART      = true;
     public static double  GYRO_RESTART_EVERY_SEC = 3.0;
     // How the Control Hub sits on the robot. Read when the OpMode is initialised (press INIT again
