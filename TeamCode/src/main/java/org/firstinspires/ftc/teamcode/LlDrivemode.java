@@ -534,10 +534,10 @@ public class LlDrivemode extends LinearOpMode {
 
             if (runtimew.seconds() > 0.05 && rgbLight != null) {
                 // The light tells the drivers what the shooter is doing, from across the field:
-                //   RED = blocker open by hand (B)     BLUE = firing
+                //   RED = blocker open (B held)        BLUE = intake feeding the shooter
                 //   GREEN = ready, pull the trigger    YELLOW = wheels spinning up     off = idle
-                poss = handBlocker ? 0.279
-                        : shot.blockerOpen() ? 0.611
+                poss = shot.feed() ? 0.611
+                        : handBlocker ? 0.279
                         : shot.ready() ? 0.500
                         : shot.wheelSpeed() > 0 ? 0.388 : 0.0;
                 if (poss != sentLight) {
@@ -717,7 +717,7 @@ public class LlDrivemode extends LinearOpMode {
             boolean unjam = !rev && gamepad2.left_bumper && haveLauncher;
             // Drivers asked (12-05): the blocker is open ONLY while B is held, so they always
             // know where it is. Let go and it blocks again.
-            handBlocker = gamepad2.b && !fire;
+            handBlocker = gamepad2.b;
             if (rev) {
                 wheelA = launcher.getVelocity();
                 wheelB = launcher2.getVelocity();
@@ -752,7 +752,7 @@ public class LlDrivemode extends LinearOpMode {
                     sentWheel = 0;
                 }
             }
-            boolean blockerOpen = shot.blockerOpen() || handBlocker;
+            boolean blockerOpen = handBlocker || (shot.blockerOpen() && !HiveShotTuning.BLOCKER_B_ONLY);
             double blockerPos = blockerOpen ? HiveShotTuning.BLOCKER_OPEN_POS : HiveShotTuning.BLOCKER_BLOCK_POS;
             if (trap != null && Math.abs(blockerPos - sentBlocker) > 0.001) {
                 trap.setPosition(blockerPos);
@@ -786,7 +786,7 @@ public class LlDrivemode extends LinearOpMode {
             telemetry.addData("wheel speed wanted", "%.0f (%s)", rev ? wheel : launcher_velocity,
                     shot.speedFromTable() ? "shot table" : "hand speed, dpad left/right/down");
             telemetry.addData("wheel speed now", "%.0f / %.0f", Math.abs(wheelA), Math.abs(wheelB));
-            telemetry.addData("blocker", shot.blockerOpen() ? "OPEN (firing)" : handBlocker ? "OPEN while B is held" : "closed");
+            telemetry.addData("blocker", blockerOpen ? "OPEN" : "closed - hold B to open");
             telemetry.addLine();
             telemetry.addData("HIVE AIM (hold gp2 right bumper)", turretServo == null
                     ? "NO 'yaw'/'turret' SERVO IN CONFIG"

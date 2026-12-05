@@ -356,7 +356,7 @@ public class HiveAimOpMode extends LinearOpMode {
             boolean fire = rev && gamepad2.right_trigger > 0.5;
             double collect = rev ? 0 : gamepad2.right_trigger;
             // Open ONLY while B is held (drivers asked 12-05), so they always know where it is.
-            handBlocker = gamepad2.b && !fire;
+            handBlocker = gamepad2.b;
             // The dpad changes the hand-picked speed, or - while the table is in charge - the
             // trim that is added to every table speed.
             double step = (gamepad2.dpadUpWasPressed() ? HiveShotTuning.MANUAL_STEP : 0)
@@ -407,7 +407,7 @@ public class HiveAimOpMode extends LinearOpMode {
                 }
                 sentWheel = wheel;
             }
-            double blockerPos = shot.blockerOpen() || handBlocker ? HiveShotTuning.BLOCKER_OPEN_POS : HiveShotTuning.BLOCKER_BLOCK_POS;
+            double blockerPos = handBlocker || (shot.blockerOpen() && !HiveShotTuning.BLOCKER_B_ONLY) ? HiveShotTuning.BLOCKER_OPEN_POS : HiveShotTuning.BLOCKER_BLOCK_POS;
             if (blocker != null && Math.abs(blockerPos - sentBlocker) > 0.001) {
                 blocker.setPosition(blockerPos);
                 sentBlocker = blockerPos;
@@ -485,7 +485,7 @@ public class HiveAimOpMode extends LinearOpMode {
             telemetry.addData("fast recovery (START)", fastApplied ? "ON" : "off");
             telemetry.addData("wheel speed now", "%.0f / %.0f", Math.abs(wheelA), Math.abs(wheelB));
             telemetry.addData("feed pauses this run", shot.pauses());
-            telemetry.addData("blocker", shot.blockerOpen() ? "OPEN (firing)" : handBlocker ? "OPEN while B is held" : "closed");
+            telemetry.addData("blocker", handBlocker ? "OPEN" : "closed - hold B to open");
             telemetry.addData("camera up/down angle to hive (ty)", tyCount > 0 ? String.format("%.2f", hiveTy) : "no hive tag");
             if (HiveShotTuning.CAL_DISTANCE_IN > 0 && HiveShotTuning.CAMERA_HEIGHT_IN > 0 && tyCount > 0) {
                 telemetry.addData("camera tilt would be", "%.1f deg (put this in CAMERA_PITCH_DEG)",

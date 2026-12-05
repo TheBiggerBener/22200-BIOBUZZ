@@ -58,4 +58,8 @@ public class HiveShotTuning {
     public static double LAUNCHER_P        = 60;
     public static double LAUNCHER_I        = 0.5;     // small: only mops up the last few ticks of error
     public static double LAUNCHER_F        = 18.5;    // power per unit of speed. 12-05: at 12.66 the wheels sat at 720 when asked for 780
+
+    // Drivers asked (12-05): ONLY gamepad 2 B moves the blocker. The trigger just runs the intake
+    // (still held back until the wheels are at speed). false = the shooter loop opens it when firing.
+    public static boolean BLOCKER_B_ONLY   = true;
 }
