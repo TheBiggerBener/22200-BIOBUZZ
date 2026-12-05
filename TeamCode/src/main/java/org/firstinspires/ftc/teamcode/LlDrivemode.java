@@ -31,6 +31,7 @@ import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
 import org.firstinspires.ftc.teamcode.hiveaim.GyroGuard;
 import org.firstinspires.ftc.teamcode.hiveaim.HiveAim;
 import org.firstinspires.ftc.teamcode.hiveaim.HiveAimTuning;
+import org.firstinspires.ftc.teamcode.hiveaim.HiveFace;
 import org.firstinspires.ftc.teamcode.hiveaim.HiveShot;
 import org.firstinspires.ftc.teamcode.hiveaim.HiveShotTuning;
 import com.qualcomm.robotcore.hardware.PwmControl;
@@ -331,6 +332,7 @@ public class LlDrivemode extends LinearOpMode {
         int[] hiveTags = new int[0];
         int[][] hiveFaces = new int[0][];   // the tags on each face of the hive
         int hiveFace = 0;                   // which face the camera is looking at
+        HiveFace facePicker = new HiveFace();
         ElapsedTime tagLogTimer = new ElapsedTime();
         boolean autoAim = false;
         double sentTurretPosition = -1;
@@ -606,6 +608,7 @@ public class LlDrivemode extends LinearOpMode {
                 hiveFaces = HiveAim.parseFaces(hiveTagText);
                 hiveTags = hiveFaces.length > 0 ? hiveFaces[0] : new int[0];
                 hiveFace = 0;
+                facePicker.reset();
                 RobotLog.ii("LlDrivemode", "HIVE_TAGS %s (%d tags)",
                         hiveTagText, hiveTags.length);
             }
@@ -655,7 +658,7 @@ public class LlDrivemode extends LinearOpMode {
 
             // The hive has tags on more than one side; aim with the side the camera can see.
             if (hiveFaces.length > 0) {
-                int face = HiveAim.pickFace(hiveFaces, hiveIds, hiveCount, hiveFace);
+                int face = facePicker.pick(hiveFaces, hiveIds, hiveTys, hiveCount, aimNow);
                 if (face != hiveFace) RobotLog.ii("hiveAim", "HIVE_FACE %d -> %d", hiveFace, face);
                 hiveFace = face;
                 hiveTags = hiveFaces[hiveFace];
