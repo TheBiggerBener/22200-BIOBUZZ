@@ -71,16 +71,34 @@ public class gTurret extends LinearOpMode {
             {Double.NaN, Double.NaN, Double.NaN}
     };
 
-    // Yaw servo endpoint calibration. Set the real safe angular/servo endpoints.
-    // DEGREES from a protractor. LEFT IS POSITIVE, RIGHT IS NEGATIVE, so MIN is the
-    // RIGHT end and MAX is the LEFT end. YawAim requires YAW_MIN_DEG < YAW_MAX_DEG.
-    private static final double YAW_MIN_DEG       = -68.12; // right end, servo 0.0
-    private static final double YAW_MAX_DEG       =  31.88; // left end,  servo 1.0
-    private static final double YAW_SERVO_AT_MIN  =   0.0;  // was 1.0 — backwards
-    private static final double YAW_SERVO_AT_MAX  =   1.0;  // was 0.0 — backwards
-    private static final double YAW_INITIAL_DEG   =   0.6812 ;
-    private static final double YAW_GAIN_PER_SECOND = 6.27;
-    private static final double YAW_MAX_DEG_PER_SECOND = 10.0;
+    // ===================== YAW CALIBRATION - MEASURED 2026-12-02 ====================
+    // Real degrees, not percent of travel. Source: a 35-point Limelight sweep across
+    // AprilTag 33 logged by turretCal, least-squares fitted:
+    //
+    //     slope          106.22 deg per unit of servo position
+    //     fit RMS        0.41 deg   (confirms the map is linear)
+    //     full sweep     0.68 s  ->  157 deg/sec
+    //
+    // Straight ahead is servo 0.5, so the travel splits evenly: +/-53.1 deg. That is
+    // the mechanical ceiling - 106 deg total is all this servo and linkage give, so
+    // wider aim needs gearing, not code.
+    //
+    // DIRECTION: tx RISES as position rises. The camera rides the turret, so a tag
+    // drifting right in frame means the turret swung LEFT. Cross-checked against
+    // turretCenter, where sign=-1 converges (decreasing position turns right).
+    // YawAim is LEFT-POSITIVE, so MAX is the left end at position 1.0.
+    private static final double YAW_MIN_DEG       = -53.1;  // right end, servo 0.0
+    private static final double YAW_MAX_DEG       =  53.1;  // left end,  servo 1.0
+    private static final double YAW_SERVO_AT_MIN  =   0.0;
+    private static final double YAW_SERVO_AT_MAX  =   1.0;
+    private static final double YAW_INITIAL_DEG   =   0.0;  // straight ahead
+    // Converted from the 0.03 that works in turretCenter: that gain is in position
+    // per degree, YawAim wants degrees per degree per second, so 0.03 * 106.2 = 3.19.
+    // Time constant 0.31 s, safely above the measured 40-57 ms of camera lag (a loop
+    // faster than about 3x its own dead time oscillates instead of aiming).
+    private static final double YAW_GAIN_PER_SECOND = 3.2;
+    // 60% of the measured 157 deg/sec, so the command can never outrun the hardware.
+    private static final double YAW_MAX_DEG_PER_SECOND = 94.0;
 
     private static double[][] makeUnknownTagOffsets() {
         double[][] values = new double[16][3];

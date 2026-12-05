@@ -394,6 +394,8 @@ public class intakeOuttake {
         if (launcher != null) {
             launcher.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
             launcher.setPower(0.0);
+            launcher2.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+            launcher2.setPower(0.0);
         }
     }
 

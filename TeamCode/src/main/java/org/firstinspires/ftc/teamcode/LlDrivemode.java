@@ -16,6 +16,9 @@ import com.qualcomm.robotcore.hardware.AnalogInput;
 // For limelight
 import com.qualcomm.hardware.limelightvision.Limelight3A;
 import com.qualcomm.hardware.limelightvision.LLResult;
+import com.qualcomm.hardware.limelightvision.LLResultTypes;
+import com.qualcomm.robotcore.util.RobotLog;
+import java.util.List;
 
 import org.firstinspires.ftc.teamcode.auto.TagDistance;
 
@@ -25,6 +28,11 @@ import com.qualcomm.robotcore.hardware.IMU;
 
 import org.firstinspires.ftc.robotcore.external.navigation.Pose3D;
 import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
+import org.firstinspires.ftc.teamcode.hiveaim.GyroGuard;
+import org.firstinspires.ftc.teamcode.hiveaim.HiveAim;
+import org.firstinspires.ftc.teamcode.hiveaim.HiveAimTuning;
+import com.qualcomm.robotcore.hardware.PwmControl;
+import com.qualcomm.robotcore.hardware.ServoImplEx;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 
 
@@ -38,6 +46,34 @@ import java.util.Locale;
 
 @TeleOp
 public class LlDrivemode extends LinearOpMode {
+    // ======================== HIVE AIM ========================================
+    // The turret aiming is HiveAim, the same class the "Hive Aim" OpMode uses, with its
+    // numbers in HiveAimTuning (live-editable in Panels / FTC Dashboard). It is shared
+    // rather than copied so tuning done there reaches this teleop, and so there is one
+    // set of measured constants instead of two that drift apart.
+    //
+    // It only writes the turret servo, so aiming happens in the same loop pass as the
+    // launcher and the drivetrain - nothing takes turns, and you can shoot while it aims.
+    private static final int MAX_TAGS = 16;
+
+    /** "30,31,32,33" -> {30,31,32,33}. Bad entries are skipped rather than thrown. */
+    private static int[] parseHiveTags(String text) {
+        String[] parts = text.split(",");
+        int[] out = new int[parts.length];
+        int n = 0;
+        for (String part : parts) {
+            try {
+                out[n] = Integer.parseInt(part.trim());
+                n++;
+            } catch (NumberFormatException ignored) {
+                // a stray comma or a typo in the dashboard field - skip it
+            }
+        }
+        int[] trimmed = new int[n];
+        System.arraycopy(out, 0, trimmed, 0, n);
+        return trimmed;
+    }
+
     // General variable set up
     double launcher_velocity = 1500;
     double poss = 0.28;
@@ -46,6 +82,7 @@ public class LlDrivemode extends LinearOpMode {
     //public Pose2D autoPos;
     Pose2D pos = null; // filled in from odo.getPosition() when the Pinpoint is present
     double oldTime = 0;
+    double trapPos = 0.4;
     boolean alliance = true;
     public double highVelocity = 1500.0;
     public double lowVelocity = 900.0;
@@ -103,6 +140,9 @@ public class LlDrivemode extends LinearOpMode {
         DcMotorEx intake2 = hardwareMap.tryGet(DcMotorEx.class, "intake2");
         Servo garden1 = hardwareMap.tryGet(Servo.class, "garden");
         Servo garden2 = hardwareMap.tryGet(Servo.class, "garden2");
+        if (garden1 != null) { garden1.setPosition(0.2); }
+        if (garden2 != null) { garden2.setPosition(0.8); }
+        if (trap != null) { trap.setPosition(0.27); }
         Servo trap = hardwareMap.tryGet(Servo.class, "trap");
         // NO LAUNCHER ON THE ROBOT RIGHT NOW (Oct 2026). tryGet leaves this null instead
         // of throwing at init, and every use below is guarded. Bolt the launcher back on,
@@ -148,11 +188,38 @@ public class LlDrivemode extends LinearOpMode {
 
         // IMU HERE!
         imu = hardwareMap.get(IMU.class, "imu");
-        RevHubOrientationOnRobot orientationOnRobot = new RevHubOrientationOnRobot(
-                RevHubOrientationOnRobot.LogoFacingDirection.UP,
-                RevHubOrientationOnRobot.UsbFacingDirection.FORWARD
-        );
-        imu.initialize(new IMU.Parameters(orientationOnRobot));
+        // The hub orientation now comes from HiveAimTuning instead of being hard-coded.
+        //
+        // WHY THIS CHANGED: this OpMode had Logo UP / USB FORWARD, while HiveAimTuning
+        // has Logo FORWARD / USB UP with a note that a coach physically checked on 12-03
+        // that the hub stands on end with its USB ports up. Those two cannot both be
+        // right, and HiveAim needs a correct heading or the turret aims wrong whenever
+        // the robot turns.
+        //
+        // Nothing in this OpMode consumed the heading before - it was read into
+        // 'orientation' each loop and the only use of it is commented out, and the drive
+        // is robot-centric - so correcting this cannot change how the robot drives.
+        // It is still an IMU change, which is review-flagged: see the PR notes.
+        RevHubOrientationOnRobot.LogoFacingDirection logoFacing =
+                RevHubOrientationOnRobot.LogoFacingDirection.FORWARD;
+        RevHubOrientationOnRobot.UsbFacingDirection usbFacing =
+                RevHubOrientationOnRobot.UsbFacingDirection.UP;
+        String hubOrientation;
+        try {
+            logoFacing = RevHubOrientationOnRobot.LogoFacingDirection.valueOf(
+                    HiveAimTuning.LOGO_FACING.trim().toUpperCase());
+            usbFacing = RevHubOrientationOnRobot.UsbFacingDirection.valueOf(
+                    HiveAimTuning.USB_FACING.trim().toUpperCase());
+            hubOrientation = "logo " + logoFacing + ", usb " + usbFacing;
+        } catch (IllegalArgumentException bad) {
+            // A typo in the dashboard must not stop the robot driving.
+            hubOrientation = "BAD VALUE in HiveAimTuning - using logo FORWARD, usb UP";
+        }
+        // Kept in a variable because GyroGuard needs it to re-initialise the gyro when
+        // it restarts a dead one.
+        IMU.Parameters imuParameters = new IMU.Parameters(
+                new RevHubOrientationOnRobot(logoFacing, usbFacing));
+        imu.initialize(imuParameters);
 
 
         // Odometry setup.
@@ -211,10 +278,41 @@ public class LlDrivemode extends LinearOpMode {
 
 
         // HERE //
+        // Heading for aiming: the Pinpoint first, the Control Hub gyro as backup.
+        // GyroGuard holds the last good heading through a dropout rather than handing
+        // back the gyro's false zero, and can restart a dead gyro in place.
+        GyroGuard gyro = new GyroGuard(imu, imuParameters, odo);
+
         if (limelight != null) {
+            limelight.setPollRateHz(100);   // HiveAim wants the freshest frame available
             limelight.start();
         }
 
+        // ---------------- hive aim: turret servo and state ----------------
+        // "yaw" first then "turret", the same order the rest of the robot code uses.
+        Servo turretServo = hardwareMap.tryGet(Servo.class, "yaw");
+        String turretName = "yaw";
+        if (turretServo == null) {
+            turretServo = hardwareMap.tryGet(Servo.class, "turret");
+            turretName = "turret";
+        }
+        if (turretServo instanceof ServoImplEx) {
+            ((ServoImplEx) turretServo).setPwmRange(new PwmControl.PwmRange(500, 2500));
+        }
+        HiveAim aim = new HiveAim();
+        int[] hiveIds = new int[MAX_TAGS];
+        double[] hiveTxs = new double[MAX_TAGS];
+        String hiveTagText = "";
+        int[] hiveTags = new int[0];
+        boolean autoAim = false;
+        double sentTurretPosition = -1;
+        ElapsedTime aimClock = new ElapsedTime();
+        double lastAimNow = 0;
+
+
+        aim.reset();
+        if (turretServo != null) turretServo.setPosition(0.5);
+        aimClock.reset();
 
         while (opModeIsActive()) {
             // HERE //
@@ -295,7 +393,7 @@ public class LlDrivemode extends LinearOpMode {
 
             // Drive calculations
             double y = -gamepad1.left_stick_y * speedMultiplier;
-            double x = -gamepad1.left_stick_x * 1.1 * speedMultiplier;
+            double x = gamepad1.left_stick_x * 1.1 * speedMultiplier;
             double rx = gamepad1.right_stick_x * speedMultiplier;
 
             // To decrease 'noise' via small movements
@@ -435,7 +533,7 @@ public class LlDrivemode extends LinearOpMode {
                 launcher_velocity -= 20;
             }
 
-            if (runtimew.seconds() > 0.05) {
+            if (runtimew.seconds() > 0.05 && rgbLight != null) {
                 poss = 0.48 + 0.20 * Math.sin(getRuntime()*2*Math.PI*0.25);
                 poss = Math.max(0.28, Math.min(0.68, poss));
                 rgbLight.setPosition(poss);
@@ -444,19 +542,22 @@ public class LlDrivemode extends LinearOpMode {
 
 
             if (trap != null) {
-                if (gamepad2.b && trap.getPosition() > 0.5) {
-                    trap.setPosition(0.15);
-                } else if (gamepad2.b) {
-                    trap.setPosition(0.8);
+                if (gamepad2.bWasPressed() && trap.getPosition() < 0.15) {
+                    trapPos = 0.27;
+                } else if (gamepad2.bWasPressed()) {
+                    trapPos = 0.0;
                 }
             }
+            telemetry.addData("trapPos ", trap.getPosition());
+            telemetry.addData("trapPosVar", trapPos);
+            trap.setPosition(trapPos);
             if (garden1 != null && garden2 != null) {
                 if (gamepad2.xWasPressed() && garden1.getPosition() == 1.0) {
-                    garden1.setPosition(0.4);
+                    garden1.setPosition(0.8);
                     garden2.setPosition(0.4);
                 } else if (gamepad2.xWasPressed() && garden1.getPosition() == 0.4) {
-                    garden1.setPosition(1.0);
-                    garden2.setPosition(1.0);
+                    garden1.setPosition(0.4);
+                    garden2.setPosition(0.8);
                 }
             }
 
@@ -479,6 +580,114 @@ public class LlDrivemode extends LinearOpMode {
                     launcher == null ? "ABSENT" : "ok",
                     limelight == null ? "ABSENT" : "ok",
                     odo == null ? "ABSENT" : "ok");
+
+            // ========================= HIVE AIM =================================
+            // GP2 A toggles aiming, GP2 DPAD UP re-centres it (only while aiming is
+            // off, because on 12-03 a mid-run reset threw the turret to the middle and
+            // back 20 times), GP2 LEFT STICK X nudges the aim by hand.
+            //
+            // A toggle rather than a hold: gamepad 2's right bumper already drives the
+            // launcher here, and the whole point is to keep aiming while shooting.
+            double aimNow = aimClock.seconds();
+            double aimDt = aimNow - lastAimNow;
+            lastAimNow = aimNow;
+
+            if (gamepad2.aWasPressed()) {
+                autoAim = !autoAim;
+                telemetry.log().add("hive aim " + (autoAim ? "ON" : "OFF"));
+                RobotLog.ii("LlDrivemode", "HIVE_AIM %s", autoAim ? "ON" : "OFF");
+            }
+            if (gamepad2.dpadUpWasPressed() && !autoAim) {
+                aim.reset();
+                RobotLog.ii("LlDrivemode", "HIVE_AIM reset by driver");
+            }
+
+            // Re-read the tag list only when the dashboard text actually changes.
+            if (!HiveAimTuning.HIVE_TAGS.equals(hiveTagText)) {
+                hiveTagText = HiveAimTuning.HIVE_TAGS;
+                hiveTags = parseHiveTags(hiveTagText);
+                RobotLog.ii("LlDrivemode", "HIVE_TAGS %s (%d tags)",
+                        hiveTagText, hiveTags.length);
+            }
+
+            // Heading. GyroGuard picks the source (Pinpoint, else the hub gyro), holds
+            // the last good value through a dropout, and never returns a false zero -
+            // which is what the hand-rolled counter here used to be guarding against.
+            double aimHeading = 0;
+            double gyroRate = Double.NaN;
+            double guardedHeading = gyro.heading(aimNow);
+            if (HiveAimTuning.USE_HEADING && !gyro.isOut()) {
+                aimHeading = HiveAimTuning.HEADING_SIGN * guardedHeading;
+                if (HiveAimTuning.USE_GYRO_RATE) {
+                    gyroRate = HiveAimTuning.HEADING_SIGN
+                            * imu.getRobotAngularVelocity(AngleUnit.DEGREES).zRotationRate;
+                }
+            }
+            // BACK restarts a gyro that has gone out, the same button as in HiveAimOpMode.
+            if (gamepad2.backWasPressed()) {
+                gyro.restart(aimNow);
+                RobotLog.ii("LlDrivemode", "GYRO restart by driver");
+            }
+
+            // Camera. Staleness is included in the age: HiveAim needs to know how old
+            // the picture is to work out where the turret was when it was taken.
+            int hiveCount = 0;
+            double hiveAgeSec = 0;
+            if (limelight != null) {
+                LLResult aimResult = limelight.getLatestResult();
+                if (aimResult != null && aimResult.isValid()) {
+                    hiveAgeSec = (aimResult.getCaptureLatency()
+                            + aimResult.getTargetingLatency()
+                            + aimResult.getStaleness()) / 1000.0;
+                    List<LLResultTypes.FiducialResult> aimFids = aimResult.getFiducialResults();
+                    if (aimFids != null) {
+                        for (LLResultTypes.FiducialResult f : aimFids) {
+                            if (hiveCount >= MAX_TAGS) break;
+                            hiveIds[hiveCount] = f.getFiducialId();
+                            hiveTxs[hiveCount] = f.getTargetXDegrees();
+                            hiveCount++;
+                        }
+                    }
+                }
+            }
+            if (hiveAgeSec > 0.5) hiveCount = 0;   // too old to act on
+
+            double aimStick = gamepad2.left_stick_x;
+            if (Math.abs(aimStick) < 0.05) aimStick = 0;
+            if (autoAim && aimStick != 0 && aimDt > 0 && aimDt < 0.1) {
+                aim.nudge(-aimStick * HiveAimTuning.NUDGE_DEG_PER_SEC * aimDt);
+            }
+
+            aim.setMeasuredYawRate(gyroRate);
+            aim.update(aimNow, aimHeading, hiveTags, hiveIds, hiveTxs, hiveCount,
+                    hiveAgeSec, autoAim && turretServo != null);
+            if (turretServo != null) {
+                double aimPosition = aim.servoPosition();
+                // Only send a changed command: each one costs milliseconds on the bus,
+                // and a slow loop is a late turret.
+                if (Math.abs(aimPosition - sentTurretPosition) > 0.0002) {
+                    turretServo.setPosition(aimPosition);
+                    sentTurretPosition = aimPosition;
+                }
+            }
+
+            telemetry.addLine();
+            telemetry.addData("HIVE AIM (gp2 A)", turretServo == null
+                    ? "NO 'yaw'/'turret' SERVO IN CONFIG"
+                    : (autoAim ? ">>> AIMING <<<" : "off"));
+            if (turretServo != null && autoAim) {
+                telemetry.addData("aim", aim.hasAim()
+                        ? String.format("bearing %+.1f  turret %+.1f  tags %d",
+                                aim.bearingDeg(), aim.commandDeg(), aim.tagsSeen())
+                        : "no hive tag seen yet");
+                telemetry.addData("turret pos", "%.4f%s", aim.servoPosition(),
+                        aim.atLimit() ? "   AT TRAVEL LIMIT" : "");
+            }
+            telemetry.addData("heading from", "%s%s", gyro.source(),
+                    gyro.isOut() ? "   OUT - gp2 BACK to restart" : "");
+            telemetry.addData("gyro dropouts / restarts",
+                    gyro.dropouts() + " / " + gyro.restarts());
+
             telemetry.update();
             sleep(CYCLE_MS);
             idle();

@@ -45,7 +45,8 @@ public class LabTestController extends OpMode {
     private Servo garden1, garden2, trap, turret;
     private String turretName = "none";
     private Limelight3A limelight;
-
+    double poss = 0.28;
+    private final ElapsedTime runtimew = new ElapsedTime();
     private double launcherVelocity;
     private boolean gardenAtB, trapAtB, turretActive;
     private double turretPosition;

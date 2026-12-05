@@ -29,7 +29,7 @@ public class bluePark extends OpMode {
 
     private PathState pathState;
 
-    private final Pose start = poseFactory.of(131.397, 64.3912, -90);
+        private final Pose start = poseFactory.of(131.397, 64.3912, -90);
     private final Pose point1 = poseFactory.of(131.397, 43.3912, -90);
     public void buildPaths() {
         Path1 = line(start, point1).linear(start, point1);

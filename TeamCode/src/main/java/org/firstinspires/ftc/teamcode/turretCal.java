@@ -104,13 +104,12 @@ public class turretCal extends LinearOpMode {
 
     // ===================== MEASURED YAW MAP (percent of travel) ======================
     // From the marks in the calibration log. Feed these to gTurret unchanged.
-    private static final double YAW_MIN = -68.12;   // right end, at servo 0.0
-    private static final double YAW_MAX = 31.88;    // left end,  at servo 1.0
+    private static final double YAW_MIN = -90.0;   // right end, at servo 0.0
+    private static final double YAW_MAX = 90.0;    // left end,  at servo 1.0
     private static final double SERVO_AT_MIN = 0.0;
     private static final double SERVO_AT_MAX = 1.0;
-
     // Tuning starting points. Deliberately slow: the gain is walked UP from here.
-    private static final double START_GAIN = 0.5;
+    private static final double START_GAIN = 5.5;
     private static final double START_RATE = 50.0;
     private static final double TUNE_STEP = 1.25;   // multiplicative, ~2x in 3 presses
 
@@ -118,6 +117,23 @@ public class turretCal extends LinearOpMode {
     // servo can physically move lets commandedDeg run ahead of the real turret, so the
     // loop believes it has arrived while the turret is still travelling -> overshoot.
     private static final double RATE_HEADROOM = 0.6;
+
+    // ===================== scaleRange WINDOW (gamepad2) ==========================
+    // Servo.scaleRange(lo, hi) remaps setPosition(0..1) onto a SUB-RANGE of the
+    // servo's travel. That is how "0.5 is straight ahead, 0.0 and 1.0 are +/-90"
+    // gets done - in code, with nothing taken apart.
+    //
+    // It starts OFF on purpose. While it is on, the positions logged by SAMPLE are
+    // scaled rather than raw, and the sweep we use to MEASURE the travel has to be
+    // raw or the fit means nothing. Measure first with it off, then switch it on.
+    //
+    // halfSpan is the fraction of RAW travel that equals 90 degrees, so
+    //      total travel S = 90 / halfSpan
+    // 0.25 is the starting guess (it assumes S = 360, the Axon MINI MK2 maximum).
+    // The sweep replaces that guess with the measured value.
+    private static final double DEFAULT_SCALE_CENTRE = 0.6812;  // measured MARK_ZERO
+    private static final double DEFAULT_SCALE_HALF = 0.25;
+    private static final double SCALE_STEP = 0.005;
 
     private static final String LOG_TAG = "turretCal";
 
@@ -176,6 +192,12 @@ public class turretCal extends LinearOpMode {
         double errorSign = -1.0;        // tx positive = tag right of centre = turn RIGHT
         YawAim yawAim = null;
 
+        // ---- scaleRange window state ----
+        boolean scaleOn = false;
+        double scaleCentre = DEFAULT_SCALE_CENTRE;
+        double scaleHalf = DEFAULT_SCALE_HALF;
+        yawServo.scaleRange(0.0, 1.0);   // identity until asked otherwise
+
         // ---- step test state ----
         boolean stepRunning = false;
         double stepStartPosition = Double.NaN;
@@ -216,6 +238,50 @@ public class turretCal extends LinearOpMode {
                     stepRunning = false;
                     RobotLog.ii(LOG_TAG, "MODE=JOG pos=%.4f", position);
                 }
+            }
+
+            // ================= scaleRange window, live on gamepad2 =================
+            // Changing the window changes what a given commanded position MEANS, so
+            // the servo would jump. Instead the raw position is held: we work out
+            // where the turret physically is, change the window, then back-solve the
+            // commanded value that keeps it there.
+            double scaleLo = clamp(scaleCentre - scaleHalf);
+            double scaleHi = clamp(scaleCentre + scaleHalf);
+            double rawNow = scaleOn ? scaleLo + position * (scaleHi - scaleLo) : position;
+
+            boolean windowChanged = false;
+            if (gamepad2.xWasPressed())         { scaleOn = !scaleOn; windowChanged = true; }
+            if (gamepad2.dpadUpWasPressed())    { scaleHalf += SCALE_STEP; windowChanged = true; }
+            if (gamepad2.dpadDownWasPressed())  { scaleHalf -= SCALE_STEP; windowChanged = true; }
+            if (gamepad2.dpadRightWasPressed()) { scaleCentre += SCALE_STEP; windowChanged = true; }
+            if (gamepad2.dpadLeftWasPressed())  { scaleCentre -= SCALE_STEP; windowChanged = true; }
+            if (gamepad2.yWasPressed())         { scaleCentre = rawNow; windowChanged = true; }
+            if (gamepad2.aWasPressed()) {
+                scaleCentre = DEFAULT_SCALE_CENTRE;
+                scaleHalf = DEFAULT_SCALE_HALF;
+                windowChanged = true;
+            }
+
+            if (windowChanged) {
+                // Keep the window inside the servo's real travel and non-degenerate.
+                scaleCentre = clamp(scaleCentre);
+                scaleHalf = Math.max(SCALE_STEP,
+                        Math.min(scaleHalf, Math.min(scaleCentre, 1.0 - scaleCentre)));
+                scaleLo = clamp(scaleCentre - scaleHalf);
+                scaleHi = clamp(scaleCentre + scaleHalf);
+
+                yawServo.scaleRange(scaleOn ? scaleLo : 0.0, scaleOn ? scaleHi : 1.0);
+
+                // Back-solve so the turret does not move because of the remap alone.
+                position = scaleOn
+                        ? clamp((rawNow - scaleLo) / (scaleHi - scaleLo))
+                        : clamp(rawNow);
+                yawServo.setPosition(position);
+
+                RobotLog.ii(LOG_TAG, "SCALE on=%b centre=%.4f half=%.4f -> scaleRange(%.4f, %.4f) "
+                                + "impliedTravel=%.1fdeg heldRaw=%.4f cmd=%.4f",
+                        scaleOn, scaleCentre, scaleHalf, scaleLo, scaleHi,
+                        90.0 / scaleHalf, rawNow, position);
             }
 
             // ---- read the camera (needed by both modes) ----
@@ -338,6 +404,8 @@ public class turretCal extends LinearOpMode {
 
                     position = clamp(position + jogRate * dt);
                     yawServo.setPosition(position);
+                    telemetry.addData("yaw servo current pos", yawServo.getPosition());
+
                 }
 
                 // ---- automatic sampling: log whenever we have moved far enough AND can
@@ -345,7 +413,9 @@ public class turretCal extends LinearOpMode {
                 boolean movedEnough = Double.isNaN(lastSampledPosition)
                         || Math.abs(position - lastSampledPosition) >= SAMPLE_SPACING;
                 if (tagVisible && movedEnough) {
-                    RobotLog.ii(LOG_TAG, "SAMPLE pos=%.4f tx=%.3f tag=%d", position, tx, tagId);
+                    // raw= is the one the travel fit uses; pos= is what was commanded.
+                    RobotLog.ii(LOG_TAG, "SAMPLE pos=%.4f raw=%.4f tx=%.3f tag=%d",
+                            position, rawNow, tx, tagId);
                     lastSampledPosition = position;
                     sampleCount++;
                 }
@@ -353,7 +423,8 @@ public class turretCal extends LinearOpMode {
                 // ---- marks ----
                 if (gamepad1.yWasPressed()) {
                     markZero = position;
-                    RobotLog.ii(LOG_TAG, "MARK_ZERO pos=%.4f (turret called straight ahead)", position);
+                    RobotLog.ii(LOG_TAG, "MARK_ZERO pos=%.4f raw=%.4f (turret called straight ahead)",
+                            position, rawNow);
                 }
                 if (gamepad1.aWasPressed()) {
                     markRight = position;
@@ -399,6 +470,24 @@ public class turretCal extends LinearOpMode {
             } else {
                 telemetry.addData("tx (deg)", "%.2f", tx);
                 telemetry.addData("tag id", tagId);
+            }
+
+            telemetry.addLine();
+            telemetry.addLine("=== scaleRange (GAMEPAD 2) ===");
+            telemetry.addData("state", scaleOn ? "ON" : "OFF - raw travel, correct for measuring");
+            telemetry.addData("centre / half", "%.4f / %.4f", scaleCentre, scaleHalf);
+            telemetry.addData("window", "scaleRange(%.4f, %.4f)", scaleLo, scaleHi);
+            telemetry.addData("implies total travel", "%.1f deg", 90.0 / scaleHalf);
+            telemetry.addData("raw position now", "%.4f", rawNow);
+            if (scaleOn) {
+                telemetry.addLine("0.0 = -90, 0.5 = straight ahead, 1.0 = +90");
+            } else {
+                telemetry.addLine("X(gp2)=on/off  dpadUD=half  dpadLR=centre");
+                telemetry.addLine("Y(gp2)=centre here   A(gp2)=reset");
+            }
+            if (scaleHalf >= Math.min(scaleCentre, 1.0 - scaleCentre) - 1e-9) {
+                telemetry.addLine(">> WINDOW IS AT THE EDGE OF TRAVEL <<");
+                telemetry.addLine("   Cannot widen further without re-centring.");
             }
 
             telemetry.addLine();
