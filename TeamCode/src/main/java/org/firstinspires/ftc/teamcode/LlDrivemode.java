@@ -329,6 +329,9 @@ public class LlDrivemode extends LinearOpMode {
         HiveShot.State loggedShotState = HiveShot.State.IDLE;
         String hiveTagText = "";
         int[] hiveTags = new int[0];
+        int[][] hiveFaces = new int[0][];   // the tags on each face of the hive
+        int hiveFace = 0;                   // which face the camera is looking at
+        ElapsedTime tagLogTimer = new ElapsedTime();
         boolean autoAim = false;
         double sentTurretPosition = -1;
         ElapsedTime aimClock = new ElapsedTime();
@@ -599,7 +602,9 @@ public class LlDrivemode extends LinearOpMode {
             String wantedTags = alliance ? HiveAimTuning.HIVE_TAGS_RED : HiveAimTuning.HIVE_TAGS_BLUE;
             if (!wantedTags.equals(hiveTagText)) {
                 hiveTagText = wantedTags;
-                hiveTags = parseHiveTags(hiveTagText);
+                hiveFaces = HiveAim.parseFaces(hiveTagText);
+                hiveTags = hiveFaces.length > 0 ? hiveFaces[0] : new int[0];
+                hiveFace = 0;
                 RobotLog.ii("LlDrivemode", "HIVE_TAGS %s (%d tags)",
                         hiveTagText, hiveTags.length);
             }
@@ -646,6 +651,20 @@ public class LlDrivemode extends LinearOpMode {
                 }
             }
             if (hiveAgeSec > 0.5) hiveCount = 0;   // too old to act on
+
+            // The hive has tags on more than one side; aim with the side the camera can see.
+            if (hiveFaces.length > 0) {
+                int face = HiveAim.pickFace(hiveFaces, hiveIds, hiveCount, hiveFace);
+                if (face != hiveFace) RobotLog.ii("hiveAim", "HIVE_FACE %d -> %d", hiveFace, face);
+                hiveFace = face;
+                hiveTags = hiveFaces[hiveFace];
+            }
+            if (hiveCount > 0 && tagLogTimer.seconds() >= 1.0) {
+                tagLogTimer.reset();
+                StringBuilder seenIds = new StringBuilder();
+                for (int i = 0; i < hiveCount; i++) seenIds.append(hiveIds[i]).append(' ');
+                RobotLog.ii("hiveAim", "TAGS_SEEN %s face=%d alliance=%s", seenIds, hiveFace, alliance ? "red" : "blue");
+            }
 
             double aimStick = gamepad2.left_stick_x;
             if (Math.abs(aimStick) < 0.05) aimStick = 0;

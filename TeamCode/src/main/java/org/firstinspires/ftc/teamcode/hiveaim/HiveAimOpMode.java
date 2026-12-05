@@ -194,6 +194,8 @@ public class HiveAimOpMode extends LinearOpMode {
         double[] tys = new double[MAX_TAGS];
         String tagText = "";
         int[] hiveTags = new int[0];
+        int[][] hiveFaces = new int[0][];   // the tags on each face of the hive
+        int hiveFace = 0;                   // which face the camera is looking at
 
         telemetry.addLine("=== Hive Aim ===");
         telemetry.addData("servo", servoName);
@@ -243,7 +245,9 @@ public class HiveAimOpMode extends LinearOpMode {
             // ---------------- which tags (re-read only when the text changes) ----------------
             if (!HiveAimTuning.HIVE_TAGS.equals(tagText)) {
                 tagText = HiveAimTuning.HIVE_TAGS;
-                hiveTags = parseTags(tagText);
+                hiveFaces = HiveAim.parseFaces(tagText);
+                hiveTags = hiveFaces.length > 0 ? hiveFaces[0] : new int[0];
+                hiveFace = 0;
                 RobotLog.ii(LOG_TAG, "HIVE_TAGS %s (%d tags)", tagText, hiveTags.length);
             }
 
@@ -291,6 +295,14 @@ public class HiveAimOpMode extends LinearOpMode {
             }
             // A result older than half a second is not worth acting on.
             if (ageSec > 0.5) count = 0;
+
+            // The hive has tags on more than one side; aim with the side the camera can see.
+            if (hiveFaces.length > 0) {
+                int face = HiveAim.pickFace(hiveFaces, ids, count, hiveFace);
+                if (face != hiveFace) RobotLog.ii(LOG_TAG, "HIVE_FACE %d -> %d", hiveFace, face);
+                hiveFace = face;
+                hiveTags = hiveFaces[hiveFace];
+            }
 
             // ---------------- aim, gamepad 2 ----------------
             if (gamepad2.aWasPressed()) {

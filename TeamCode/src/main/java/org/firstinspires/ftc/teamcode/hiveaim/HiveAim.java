@@ -330,4 +330,45 @@ public final class HiveAim {
     private static double clamp(double v, double lo, double hi) {
         return Math.max(lo, Math.min(hi, v));
     }
+
+    // ---------------- a hive has more than one face ----------------
+    /**
+     * "30,31,32,33; 34,35,36,37" -> {{30,31,32,33},{34,35,36,37}}. Each group is the tags on ONE
+     * face of the hive, in order along that face. (BIOBUZZ.fmap: 30-33 are on one side of the
+     * hive and 34-37 on the opposite side, facing the other way.)
+     */
+    public static int[][] parseFaces(String text) {
+        String[] groups = text.split(";");
+        int[][] out = new int[groups.length][];
+        int g = 0;
+        for (String group : groups) {
+            String[] parts = group.split(",");
+            int[] ids = new int[parts.length];
+            int n = 0;
+            for (String part : parts) {
+                try { ids[n] = Integer.parseInt(part.trim()); n++; } catch (NumberFormatException ignored) { }
+            }
+            if (n > 0) { out[g] = java.util.Arrays.copyOf(ids, n); g++; }
+        }
+        return java.util.Arrays.copyOf(out, g);
+    }
+
+    /** Which face the camera is looking at: stay on the current one unless only another is in view. */
+    public static int pickFace(int[][] faces, int[] ids, int count, int current) {
+        if (faces.length == 0) return 0;
+        if (current < 0 || current >= faces.length) current = 0;
+        int best = current, bestSeen = seenOn(faces[current], ids, count);
+        if (bestSeen > 0) return current;
+        for (int f = 0; f < faces.length; f++) {
+            int seen = seenOn(faces[f], ids, count);
+            if (seen > bestSeen) { best = f; bestSeen = seen; }
+        }
+        return best;
+    }
+
+    private static int seenOn(int[] face, int[] ids, int count) {
+        int n = 0;
+        for (int i = 0; i < count; i++) for (int tag : face) if (ids[i] == tag) { n++; break; }
+        return n;
+    }
 }
