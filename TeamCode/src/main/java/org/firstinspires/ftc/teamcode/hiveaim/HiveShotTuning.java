@@ -62,4 +62,13 @@ public class HiveShotTuning {
     // Drivers asked (12-05): ONLY gamepad 2 B moves the blocker. The trigger just runs the intake
     // (still held back until the wheels are at speed). false = the shooter loop opens it when firing.
     public static boolean BLOCKER_B_ONLY   = true;
+
+    // INTAKE JAM GUARD (12-05: the battery dropped to 8 V while the intake ran). When the intake is
+    // collecting against the closed blocker and its motors are nearly stopped, they pull their
+    // full stall current for nothing. After INTAKE_STALL_SEC of that, ease off to a light push
+    // until the trigger is let go.
+    public static boolean INTAKE_STALL_GUARD = true;
+    public static double INTAKE_STALL_FRAC   = 0.25;  // "nearly stopped" = slower than this share of the asked speed
+    public static double INTAKE_STALL_SEC    = 0.4;
+    public static double INTAKE_HOLD_POWER   = 0.2;   // the light push that keeps the balls in place
 }

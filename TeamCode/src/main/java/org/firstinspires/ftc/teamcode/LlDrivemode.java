@@ -320,6 +320,10 @@ public class LlDrivemode extends LinearOpMode {
         HiveShotTuning.TABLE_TRIM = 0;   // a trim left over from the test mode must not follow us here
         launcher_velocity = 920.0;
         boolean handBlocker = false;
+        boolean intakeEased = false;
+        double intakeStallSince = Double.NaN;
+        ElapsedTime batteryTimer = new ElapsedTime();
+        double batteryVolts = 0, batteryLow = 99;
         double sentLight = -1;
         if (rgbLight == null) rgbLight = hardwareMap.tryGet(Servo.class, "rgb");
         double lastHiveTx = Double.NaN;
@@ -762,7 +766,40 @@ public class LlDrivemode extends LinearOpMode {
                     : shot.blockerOpen() ? 0                       // paused mid-burst: hold the balls
                     : (!rev && gamepad2.right_trigger > 0.05) ? gamepad2.right_trigger * HiveShotTuning.COLLECT_SPEED
                     : gamepad2.left_trigger > 0.05 ? -gamepad2.left_trigger * HiveShotTuning.COLLECT_SPEED : 0;
-            if (intake != null && intake2 != null && Math.abs(intakeSpeed - sentIntake) > 20.0) {
+            // Jam guard: collecting against the closed blocker with the intake nearly stopped.
+            boolean collecting = intake != null && intake2 != null && intakeSpeed > 0 && !shot.feed() && !blockerOpen
+                    && HiveShotTuning.INTAKE_STALL_GUARD;
+            if (!collecting) {
+                intakeEased = false;
+                intakeStallSince = Double.NaN;
+            } else if (!intakeEased) {
+                if (Math.abs(intake.getVelocity()) < HiveShotTuning.INTAKE_STALL_FRAC * intakeSpeed) {
+                    if (Double.isNaN(intakeStallSince)) intakeStallSince = aimNow;
+                    else if (aimNow - intakeStallSince > HiveShotTuning.INTAKE_STALL_SEC) {
+                        intakeEased = true;
+                        RobotLog.ii("hiveAim", "INTAKE eased off: stopped against the blocker");
+                    }
+                } else {
+                    intakeStallSince = Double.NaN;
+                }
+            }
+            if (batteryTimer.seconds() > 0.5) {
+                batteryTimer.reset();
+                batteryVolts = hardwareMap.voltageSensor.iterator().next().getVoltage();
+                if (batteryVolts < batteryLow) {
+                    batteryLow = batteryVolts;
+                    RobotLog.ii("hiveAim", "BATTERY new low %.1f V (intake %.0f, wheels %.0f)", batteryVolts, intakeSpeed, wheel);
+                }
+            }
+            telemetry.addData("battery", "%.1f V now, lowest %.1f V%s", batteryVolts, batteryLow,
+                    intakeEased ? "   INTAKE EASED OFF (full, against the blocker)" : "");
+            if (intakeEased) {
+                if (sentIntake != -9999) {
+                    intake.setPower(HiveShotTuning.INTAKE_HOLD_POWER);
+                    intake2.setPower(HiveShotTuning.INTAKE_HOLD_POWER);
+                    sentIntake = -9999;
+                }
+            } else if (intake != null && intake2 != null && Math.abs(intakeSpeed - sentIntake) > 20.0) {
                 if (intakeSpeed != 0) {
                     intake.setVelocity(intakeSpeed);
                     intake2.setVelocity(intakeSpeed);
