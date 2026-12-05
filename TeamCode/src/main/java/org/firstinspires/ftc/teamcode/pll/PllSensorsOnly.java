@@ -33,7 +33,7 @@ public final class PllSensorsOnly extends LinearOpMode {
         // auto/Constants.java exactly - this OpMode is here to CHECK that config, so it
         // must not quietly use a different one.
         if (odo != null) {
-            odo.setEncoderResolution(33.396, DistanceUnit.MM);   // measured; matches auto/Constants.java
+            odo.setEncoderResolution(GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD);   // our pods are the 4-bar kind
             odo.setOffsets(-40.213, -109.378, DistanceUnit.MM);
             odo.setEncoderDirections(GoBildaPinpointDriver.EncoderDirection.REVERSED,
                                      GoBildaPinpointDriver.EncoderDirection.REVERSED);
@@ -75,7 +75,7 @@ public final class PllSensorsOnly extends LinearOpMode {
                     telemetry.addLine("--- ODOMETRY CHECK ---");
                     telemetry.addData("raw ticks X / Y", tx + " / " + ty);
                     telemetry.addData("push distance (dpad U/D)","%.0f in", pushInches);
-                    telemetry.addData("config says","MEASURED 33.396 ticks/mm");
+                    telemetry.addData("config says","4-BAR pods, 19.894 ticks/mm");
 
                     double impliedPerMm = Math.abs(tx) / (pushInches * 25.4);
                     if (Math.abs(tx) < 100) {
@@ -85,7 +85,7 @@ public final class PllSensorsOnly extends LinearOpMode {
                         // Compare against the MEASURED value now in auto/Constants.java,
                         // not the goBILDA presets - neither preset matches these pods.
                         double off = impliedPerMm - 19.89;
-                        telemetry.addData("vs config (33.396)", "%+.3f ticks/mm  %s",
+                        telemetry.addData("vs config (19.894)", "%+.3f ticks/mm  %s",
                                 off, Math.abs(off) < 0.5 ? "AGREES" : "DISAGREES - remeasure");
                         telemetry.addData("for reference", "4-BAR 19.894 / SWINGARM 13.263");
                         telemetry.addData("reported vs actual","%.2f in reported for %.0f in pushed  (x%.2f)",

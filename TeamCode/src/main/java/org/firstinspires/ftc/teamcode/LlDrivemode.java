@@ -231,7 +231,7 @@ public class LlDrivemode extends LinearOpMode {
 
         if (odo != null) {
             // Type of odometry arm that the robot is using.
-            odo.setEncoderResolution(GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_SWINGARM_POD);
+            odo.setEncoderResolution(GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD);
 
             // Direction
             odo.setEncoderDirections(GoBildaPinpointDriver.EncoderDirection.REVERSED,
