@@ -23,7 +23,7 @@ public class HiveShotTuning {
     // distance = (tag height - camera height) / tan(camera tilt + the tag's up/down angle)
     // MEASURE BOTH. While the camera height is 0 the distance is "unknown" and the table is not used.
     public static double CAMERA_HEIGHT_IN  = 15.5;    // centre of the lens above the floor
-    public static double CAMERA_PITCH_DEG  = 0.0;    // how far the camera tilts UP from level
+    public static double CAMERA_PITCH_DEG  = 35.4;    // how far the camera tilts UP from level
     public static double TAG_HEIGHT_IN     = 42.32;  // centre of the hive tags above the floor (from the field map)
     // To find the tilt without a protractor: put the robot a measured distance from the hive,
     // type that distance here, and read "camera tilt would be" in telemetry. 0 = off.
