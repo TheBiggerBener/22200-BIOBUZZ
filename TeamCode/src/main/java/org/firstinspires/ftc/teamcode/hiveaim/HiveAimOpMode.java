@@ -13,6 +13,7 @@ import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.IMU;
+import com.qualcomm.robotcore.hardware.PIDFCoefficients;
 import com.qualcomm.robotcore.hardware.PwmControl;
 import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.hardware.ServoImplEx;
@@ -45,6 +46,8 @@ import java.util.List;
  *                             intake feeds. If the wheels slow down it pauses until they recover.
  *            LEFT TRIGGER = intake backwards       B = open / close the blocker by hand
  *            dpad up / down = wheel speed +/- 20      dpad right / left = +/- 100
+ *                 (with the shot table in charge, the dpad trims every table speed instead)
+ *            START = fast recovery on / off (our own speed-control numbers for the shooter)
  *            X = write this spot (distance and wheel speed) into the log as a SHOT_POINT
  *
  * FIRST RUN, robot on blocks, a hive tag in front of the camera:
@@ -159,6 +162,18 @@ public class HiveAimOpMode extends LinearOpMode {
         ElapsedTime shotLogTimer = new ElapsedTime();
         HiveShot.State loggedState = HiveShot.State.IDLE;
         boolean autoAim = false;       // gamepad 2 A switches it
+        ElapsedTime wheelResend = new ElapsedTime();
+        boolean fastApplied = false;
+        PIDFCoefficients stockPidf = null;   // the speed-control numbers the motors came with
+        if (haveLauncher) {
+            try {
+                stockPidf = launcher.getPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER);
+                RobotLog.ii(LOG_TAG, "LAUNCHER stock pidf=%s / %s", stockPidf,
+                        launcher2.getPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER));
+            } catch (RuntimeException e) {
+                RobotLog.ww(LOG_TAG, "LAUNCHER pidf not readable: %s", e);
+            }
+        }
         double lastHiveTx = Double.NaN; // where the hive was in the last picture that showed it
         boolean handBlocker = false;   // gamepad 2 B: blocker held open by hand
         ElapsedTime rangeLogTimer = new ElapsedTime();
@@ -330,10 +345,28 @@ public class HiveAimOpMode extends LinearOpMode {
                 RobotLog.ii(LOG_TAG, "BLOCKER by hand: %s", handBlocker ? "open" : "closed");
             }
             if (fire) handBlocker = false;   // the shooter loop owns the blocker while firing
-            if (gamepad2.dpadUpWasPressed()) manualSpeed += HiveShotTuning.MANUAL_STEP;
-            if (gamepad2.dpadDownWasPressed()) manualSpeed = Math.max(0, manualSpeed - HiveShotTuning.MANUAL_STEP);
-            if (gamepad2.dpadRightWasPressed()) manualSpeed += 100;
-            if (gamepad2.dpadLeftWasPressed()) manualSpeed = Math.max(0, manualSpeed - 100);
+            // The dpad changes the hand-picked speed, or - while the table is in charge - the
+            // trim that is added to every table speed.
+            double step = (gamepad2.dpadUpWasPressed() ? HiveShotTuning.MANUAL_STEP : 0)
+                    - (gamepad2.dpadDownWasPressed() ? HiveShotTuning.MANUAL_STEP : 0)
+                    + (gamepad2.dpadRightWasPressed() ? 100 : 0) - (gamepad2.dpadLeftWasPressed() ? 100 : 0);
+            if (step != 0) {
+                if (shot.speedFromTable()) HiveShotTuning.TABLE_TRIM += step;
+                else manualSpeed = Math.max(0, manualSpeed + step);
+                RobotLog.ii(LOG_TAG, "SPEED by hand: manual=%.0f tableTrim=%.0f", manualSpeed, HiveShotTuning.TABLE_TRIM);
+            }
+            // START: fast recovery (our own speed-control numbers) on / off.
+            if (gamepad2.startWasPressed() && haveLauncher && stockPidf != null) {
+                HiveShotTuning.FAST_RECOVERY = !HiveShotTuning.FAST_RECOVERY;
+            }
+            if (haveLauncher && stockPidf != null && HiveShotTuning.FAST_RECOVERY != fastApplied) {
+                fastApplied = HiveShotTuning.FAST_RECOVERY;
+                PIDFCoefficients c = fastApplied
+                        ? new PIDFCoefficients(HiveShotTuning.LAUNCHER_P, 0, 0, HiveShotTuning.LAUNCHER_F) : stockPidf;
+                launcher.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, c);
+                launcher2.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, c);
+                RobotLog.ii(LOG_TAG, "FAST_RECOVERY %b pidf=%s", fastApplied, c);
+            }
             // Wheel speeds are only read while they matter: each read costs loop time.
             if (haveLauncher && (rev || fire)) {
                 wheelA = launcher.getVelocity();
@@ -348,7 +381,10 @@ public class HiveAimOpMode extends LinearOpMode {
             shot.update(now, rangeNow, aimOk, wheelA, wheelB, rev && haveLauncher, fire && haveLauncher, manualSpeed);
 
             double wheel = shot.wheelSpeed();
-            if (haveLauncher && Math.abs(wheel - sentWheel) > 2.0) {
+            // Sent on every change, and again a few times a second while spinning: on 12-05 the
+            // wheels once coasted to a stop mid-burst and nothing told them to start again.
+            if (haveLauncher && (Math.abs(wheel - sentWheel) > 2.0 || (wheel > 0 && wheelResend.seconds() > 0.3))) {
+                wheelResend.reset();
                 if (wheel > 0) {
                     launcher.setVelocity(wheel);      // the same pair of commands LlDrivemode sends
                     launcher2.setVelocity(-wheel);
@@ -432,7 +468,8 @@ public class HiveAimOpMode extends LinearOpMode {
             telemetry.addData("distance in", HiveShotTuning.CAMERA_HEIGHT_IN <= 0 ? "unknown - set CAMERA_HEIGHT_IN and CAMERA_PITCH_DEG"
                     : Double.isNaN(shot.rangeIn()) ? "no hive tag in view yet" : String.format("%.1f", shot.rangeIn()));
             telemetry.addData("wheel speed wanted", "%.0f (%s)", rev || fire ? shot.wheelSpeed() : manualSpeed,
-                    shot.speedFromTable() ? "from the shot table" : "picked by hand, dpad up/down");
+                    shot.speedFromTable() ? String.format("shot table %+.0f trim", HiveShotTuning.TABLE_TRIM) : "picked by hand, dpad");
+            telemetry.addData("fast recovery (START)", fastApplied ? "ON" : "off");
             telemetry.addData("wheel speed now", "%.0f / %.0f", Math.abs(wheelA), Math.abs(wheelB));
             telemetry.addData("feed pauses this run", shot.pauses());
             telemetry.addData("blocker", shot.blockerOpen() ? "OPEN (firing)" : handBlocker ? "OPEN by hand (B)" : "closed");

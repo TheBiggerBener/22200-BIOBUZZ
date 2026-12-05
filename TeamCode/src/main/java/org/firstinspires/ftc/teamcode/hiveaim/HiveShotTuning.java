@@ -14,9 +14,9 @@ public class HiveShotTuning {
     // "distance in inches : wheel speed in ticks per second", one pair per measured spot.
     // THESE ARE PLACEHOLDERS, NOT MEASURED. Measure real ones: see "Hive Aim" telemetry,
     // gamepad 2 X writes the current distance and speed into the log as a SHOT_POINT.
-    public static String  SHOT_TABLE       = "24:1500, 48:1800, 72:2100";
-    public static boolean USE_TABLE        = false;  // false = always use the hand-picked speed. Turn on once the table is real.
-    public static double  MANUAL_SPEED     = 1500;   // starting hand-picked speed, ticks per second (dpad up/down changes it)
+    public static String  SHOT_TABLE       = "21:780, 28:800, 38.5:900, 49:940, 60.5:1090";
+    public static boolean USE_TABLE        = true;  // false = always use the hand-picked speed. Turn on once the table is real.
+    public static double  MANUAL_SPEED     = 900;   // starting hand-picked speed, ticks per second (dpad up/down changes it)
     public static double  MANUAL_STEP      = 20;
 
     // ---------------- distance from the camera ----------------
@@ -28,16 +28,16 @@ public class HiveShotTuning {
     // To find the tilt without a protractor: put the robot a measured distance from the hive,
     // type that distance here, and read "camera tilt would be" in telemetry. 0 = off.
     public static double CAL_DISTANCE_IN   = 0.0;
-    public static double RANGE_FILTER      = 0.3;    // 0..1: how much of each new distance reading to believe
+    public static double RANGE_FILTER      = 0.05;    // 0..1: how much of each new distance reading to believe
     public static double RANGE_HOLD_SEC    = 1.0;    // keep using the last distance this long after losing the tags
 
     // ---------------- when is it ready ----------------
     public static boolean REQUIRE_AIM      = true;   // false = fire without the turret being on the hive
     public static double AIM_TOL_DEG       = 3.0;    // the hive must be within this of the middle of the picture
     public static double AIM_SEEN_SEC      = 0.3;    // ...and seen this recently
-    public static double READY_FRAC        = 0.05;   // both wheels within 5% of the wanted speed
-    public static double READY_DWELL_SEC   = 0.10;   // ...and staying there this long
-    public static double PAUSE_FRAC        = 0.10;   // while firing: pause the feed if a wheel sags 10% below
+    public static double READY_FRAC        = 0.03;   // both wheels within 3% of the wanted speed (never tighter than READY_MIN_TPS)
+    public static double READY_DWELL_SEC   = 0.15;   // ...and staying there this long
+    public static double PAUSE_FRAC        = 0.06;   // while firing: pause the feed if a wheel sags 10% below
 
     // ---------------- the parts ----------------
     // GUESSED from LlDrivemode (it starts the servo at 0.27 and toggles to 0.0). Swap if backwards.
@@ -46,4 +46,15 @@ public class HiveShotTuning {
     public static double BLOCKER_OPEN_SEC  = 0.15;   // wait this long after opening before feeding
     public static double FEED_SPEED        = 2800;   // intake speed while feeding, ticks per second
     public static double COLLECT_SPEED     = 2800;   // intake speed while collecting (blocker closed)
+
+    // ---------------- added 12-05 from the shot-table session ----------------
+    // The wheel speed reading moves in steps of 20, so "at speed" is never tighter than this.
+    public static double READY_MIN_TPS     = 30;
+    // Added to every speed from the table. Dpad up/down changes it while the table is in use.
+    public static double TABLE_TRIM        = 0;
+    // FAST RECOVERY: our own speed-control numbers for the shooter motors, so the wheels come
+    // straight back to speed after a ball instead of overshooting. gamepad 2 START switches it.
+    public static boolean FAST_RECOVERY    = false;
+    public static double LAUNCHER_P        = 60;
+    public static double LAUNCHER_F        = 12.66;   // 32767 / top wheel speed (about 2590)
 }

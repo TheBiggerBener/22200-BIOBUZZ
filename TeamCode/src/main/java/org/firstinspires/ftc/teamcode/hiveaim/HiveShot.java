@@ -66,12 +66,14 @@ public final class HiveShot {
         // ---- wheel speed ----
         loadTable();
         double tableSpeedNow = rangeKnown && HiveShotTuning.USE_TABLE ? lookup(range) : Double.NaN;
+        // Whole steps of 10 so a wobbling distance does not keep nudging the target.
+        if (!Double.isNaN(tableSpeedNow)) tableSpeedNow = Math.max(0, Math.round((tableSpeedNow + HiveShotTuning.TABLE_TRIM) / 10.0) * 10.0);
         fromTable = !Double.isNaN(tableSpeedNow);
         boolean want = rev || fire;
         target = !want ? 0 : fromTable ? tableSpeedNow : manualSpeed;
 
         double a = Math.abs(wheelA), b = Math.abs(wheelB);
-        double tol = HiveShotTuning.READY_FRAC * target;
+        double tol = Math.max(HiveShotTuning.READY_FRAC * target, HiveShotTuning.READY_MIN_TPS);
         boolean atSpeed = target > 0 && Math.abs(a - target) <= tol && Math.abs(b - target) <= tol;
         boolean sagging = target > 0 && Math.min(a, b) < target * (1.0 - HiveShotTuning.PAUSE_FRAC);
         if (atSpeed) { if (Double.isNaN(speedOkSince)) speedOkSince = now; }
@@ -98,7 +100,9 @@ public final class HiveShot {
             if (sagging || !aimGood) { go(State.RECOVER, now); pauses++; }
         } else { // RECOVER
             reason = !aimGood ? "PAUSED - aim lost" : "PAUSED - wheels recovering";
-            if (atSpeed && aimGood) go(State.FEEDING, now);
+            // Wait until the wheels have SETTLED at speed, not just passed through it on the way up.
+            // (12-05: feeding on the way up sent ball 2 out 5% faster than ball 1.)
+            if (steady && aimGood) go(State.FEEDING, now);
         }
     }
 
