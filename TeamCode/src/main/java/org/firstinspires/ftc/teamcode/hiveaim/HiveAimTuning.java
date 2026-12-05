@@ -14,7 +14,9 @@ public class HiveAimTuning {
     // ---------------- which tags ----------------
     // The tags on the hive we are aiming at, in order along the row. All of them count as ONE
     // target, so it does not matter which face the camera happens to see.
-    public static String  HIVE_TAGS      = "30,31,32,33";
+    public static String  HIVE_TAGS      = "30,31,32,33";   // the Hive Aim test mode uses this one
+    public static String  HIVE_TAGS_RED  = "30,31,32,33";   // the hive RED scores in (tuned on 12-05)
+    public static String  HIVE_TAGS_BLUE = "34,35,36,37";   // the hive BLUE scores in (NOT yet tried)
     // true = aim at the middle of the row (worked out from whichever tags are visible).
     // false = aim at the visible tag nearest the middle of the picture.
     public static boolean AIM_AT_CENTER  = true;

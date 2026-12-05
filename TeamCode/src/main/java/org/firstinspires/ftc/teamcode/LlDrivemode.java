@@ -46,7 +46,8 @@ import org.firstinspires.ftc.robotcore.external.navigation.UnnormalizedAngleUnit
 import java.util.Locale;
 
 
-@TeleOp
+// Not in the driver station list by itself any more: pick "TELEOP RED" or "TELEOP BLUE"
+// (LlDrivemodeRed / LlDrivemodeBlue). They are this same code, aiming at that alliance's hive.
 public class LlDrivemode extends LinearOpMode {
     // ======================== HIVE AIM ========================================
     // The turret aiming is HiveAim, the same class the "Hive Aim" OpMode uses, with its
@@ -85,7 +86,7 @@ public class LlDrivemode extends LinearOpMode {
     Pose2D pos = null; // filled in from odo.getPosition() when the Pinpoint is present
     double oldTime = 0;
     double trapPos = 0.4;
-    boolean alliance = true;
+    protected boolean alliance = true;   // true = red. Set by TELEOP RED / TELEOP BLUE.
     public double highVelocity = 1500.0;
     public double lowVelocity = 900.0;
     double curTargetVelocity = highVelocity;
@@ -345,11 +346,8 @@ public class LlDrivemode extends LinearOpMode {
 
             //odo.update();
 
-            if (gamepad1.x) {
-                alliance = false;
-            } else if (gamepad1.b) {
-                alliance = true;
-            }
+            // (the alliance comes from the mode that was picked - TELEOP RED or TELEOP BLUE -
+            //  and cannot change during a match, so the turret can never swing to the other hive)
 
             double newTime = getRuntime();
             double loopTime = newTime - oldTime;
@@ -562,7 +560,7 @@ public class LlDrivemode extends LinearOpMode {
                     : Double.NaN;
             // General info output for the robot in the console
             //telemetry.addData("Status", odo.getDeviceStatus());
-            telemetry.addData("Alliance selected: ", alliance);
+            telemetry.addData("ALLIANCE", alliance ? "RED - aiming at the red hive" : "BLUE - aiming at the blue hive");
             telemetry.addData("intake velocity", intake.getVelocity());
             telemetry.addData("intake SHOULD be at this rpm", actualRpm);
             // telemetry.addData("Position on the field measured by inches: ", odo.getPosition());
@@ -598,8 +596,9 @@ public class LlDrivemode extends LinearOpMode {
             }
 
             // Re-read the tag list only when the dashboard text actually changes.
-            if (!HiveAimTuning.HIVE_TAGS.equals(hiveTagText)) {
-                hiveTagText = HiveAimTuning.HIVE_TAGS;
+            String wantedTags = alliance ? HiveAimTuning.HIVE_TAGS_RED : HiveAimTuning.HIVE_TAGS_BLUE;
+            if (!wantedTags.equals(hiveTagText)) {
+                hiveTagText = wantedTags;
                 hiveTags = parseHiveTags(hiveTagText);
                 RobotLog.ii("LlDrivemode", "HIVE_TAGS %s (%d tags)",
                         hiveTagText, hiveTags.length);
