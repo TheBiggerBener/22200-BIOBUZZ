@@ -37,7 +37,7 @@ public class HiveShotTuning {
     public static double AIM_SEEN_SEC      = 0.3;    // ...and seen this recently
     public static double READY_FRAC        = 0.05;   // both wheels within 5% of the wanted speed (never tighter than READY_MIN_TPS)
     public static double READY_DWELL_SEC   = 0.15;   // ...and staying there this long
-    public static double PAUSE_FRAC        = 0.035;   // while firing: pause the feed if a wheel sags 10% below
+    public static double PAUSE_FRAC        = 0.07;   // while firing: pause the feed if a wheel sags this far below the wanted speed. 12-05: at 0.035 ordinary wobble paused it 15 times in 8 s
 
     // ---------------- the parts ----------------
     // GUESSED from LlDrivemode (it starts the servo at 0.27 and toggles to 0.0). Swap if backwards.
