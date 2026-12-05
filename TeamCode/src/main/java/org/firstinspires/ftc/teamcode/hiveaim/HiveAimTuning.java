@@ -16,8 +16,8 @@ public class HiveAimTuning {
     // target, so it does not matter which face the camera happens to see.
     // One group per FACE of the hive, groups separated by ";". The camera only ever sees one face.
     public static String  HIVE_TAGS      = "30,31,32,33; 34,35,36,37";   // the Hive Aim test mode uses this one
-    public static String  HIVE_TAGS_RED  = "30,31,32,33; 34,35,36,37";   // the RED hive: 30-33 one side, 34-37 the other
-    public static String  HIVE_TAGS_BLUE = "";   // the BLUE hive: tag numbers NOT KNOWN YET - read them off the hive
+    public static String  HIVE_TAGS_RED  = "30,31,32,33; 34,35,36,37";   // the RED hive: 30-33 far-side cell, 34-37 audience-side cell (manual 9.9, Figure 9-17)
+    public static String  HIVE_TAGS_BLUE = "38,39,40,41; 42,43,44,45";   // the BLUE hive: 38-41 audience-side cell, 42-45 far-side cell
     // true = aim at the middle of the row (worked out from whichever tags are visible).
     // false = aim at the visible tag nearest the middle of the picture.
     public static boolean AIM_AT_CENTER  = true;
