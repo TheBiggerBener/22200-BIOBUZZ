@@ -362,7 +362,7 @@ public class HiveAimOpMode extends LinearOpMode {
             if (haveLauncher && stockPidf != null && HiveShotTuning.FAST_RECOVERY != fastApplied) {
                 fastApplied = HiveShotTuning.FAST_RECOVERY;
                 PIDFCoefficients c = fastApplied
-                        ? new PIDFCoefficients(HiveShotTuning.LAUNCHER_P, 0, 0, HiveShotTuning.LAUNCHER_F) : stockPidf;
+                        ? new PIDFCoefficients(HiveShotTuning.LAUNCHER_P, HiveShotTuning.LAUNCHER_I, 0, HiveShotTuning.LAUNCHER_F) : stockPidf;
                 launcher.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, c);
                 launcher2.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, c);
                 RobotLog.ii(LOG_TAG, "FAST_RECOVERY %b pidf=%s", fastApplied, c);
