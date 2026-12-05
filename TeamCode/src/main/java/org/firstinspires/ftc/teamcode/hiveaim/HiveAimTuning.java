@@ -18,6 +18,9 @@ public class HiveAimTuning {
     // true = aim at the middle of the row (worked out from whichever tags are visible).
     // false = aim at the visible tag nearest the middle of the picture.
     public static boolean AIM_AT_CENTER  = true;
+    // Balls landing LEFT or RIGHT of the hive middle while the aim is locked: change this.
+    // It is where the hive should sit in the picture, in degrees. + = hive right of the picture centre.
+    public static double  AIM_TRIM_DEG   = 0.0;
 
     // ---------------- the turret servo ----------------
     public static double DEG_PER_POS       = 130.0; // degrees the turret turns for servo 0 -> 1. Checked against the gyro

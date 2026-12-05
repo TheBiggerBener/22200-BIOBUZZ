@@ -22,7 +22,7 @@ public class HiveShotTuning {
     // ---------------- distance from the camera ----------------
     // distance = (tag height - camera height) / tan(camera tilt + the tag's up/down angle)
     // MEASURE BOTH. While the camera height is 0 the distance is "unknown" and the table is not used.
-    public static double CAMERA_HEIGHT_IN  = 0.0;    // centre of the lens above the floor
+    public static double CAMERA_HEIGHT_IN  = 15.5;    // centre of the lens above the floor
     public static double CAMERA_PITCH_DEG  = 0.0;    // how far the camera tilts UP from level
     public static double TAG_HEIGHT_IN     = 42.32;  // centre of the hive tags above the floor (from the field map)
     // To find the tilt without a protractor: put the robot a measured distance from the hive,
@@ -41,8 +41,8 @@ public class HiveShotTuning {
 
     // ---------------- the parts ----------------
     // GUESSED from LlDrivemode (it starts the servo at 0.27 and toggles to 0.0). Swap if backwards.
-    public static double BLOCKER_BLOCK_POS = 0.27;   // blocker in the way: balls cannot go up
-    public static double BLOCKER_OPEN_POS  = 0.0;    // blocker out of the way
+    public static double BLOCKER_BLOCK_POS = 0.0;   // blocker in the way: balls cannot go up
+    public static double BLOCKER_OPEN_POS  = 0.27;    // blocker out of the way
     public static double BLOCKER_OPEN_SEC  = 0.15;   // wait this long after opening before feeding
     public static double FEED_SPEED        = 2800;   // intake speed while feeding, ticks per second
     public static double COLLECT_SPEED     = 2800;   // intake speed while collecting (blocker closed)

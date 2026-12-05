@@ -117,6 +117,8 @@ public final class HiveAim {
 
         // A camera result: turn it into a direction on the field.
         centerTx = hiveCenterTx(hiveTags, ids, txs, count);
+        // Side-to-side trim: the camera and the shooter do not point exactly the same way.
+        if (!Double.isNaN(centerTx)) centerTx -= HiveAimTuning.AIM_TRIM_DEG;
         if (!Double.isNaN(centerTx)) {
             double captureTime = now - Math.max(0, frameAgeSec);
             if (captureTime - lastCaptureTime > 0.005) {          // a genuinely new picture
