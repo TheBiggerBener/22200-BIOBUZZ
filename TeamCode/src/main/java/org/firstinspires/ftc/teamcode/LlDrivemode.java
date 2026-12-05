@@ -588,9 +588,10 @@ public class LlDrivemode extends LinearOpMode {
             double aimDt = aimNow - lastAimNow;
             lastAimNow = aimNow;
 
-            if (gamepad2.aWasPressed()) {
-                autoAim = !autoAim;
-                telemetry.log().add("hive aim " + (autoAim ? "ON" : "OFF"));
+            // Drivers asked (12-05): ONE button. Holding gamepad 2 RIGHT BUMPER aims the turret
+            // AND spins the wheels; letting go stops both and the turret holds where it is.
+            if (gamepad2.right_bumper != autoAim) {
+                autoAim = gamepad2.right_bumper;
                 RobotLog.ii("LlDrivemode", "HIVE_AIM %s", autoAim ? "ON" : "OFF");
             }
             if (gamepad2.dpadUpWasPressed() && !autoAim) {
@@ -721,8 +722,11 @@ public class LlDrivemode extends LinearOpMode {
             // Judge the aim by the last picture that showed the hive: the camera does not have a
             // new one every loop. Aiming switched off = the drivers are aiming by hand.
             if (!Double.isNaN(aim.centerTx())) lastHiveTx = aim.centerTx();
-            boolean aimOk = !autoAim || (aim.hasAim() && aim.seenWithin(aimNow, HiveShotTuning.AIM_SEEN_SEC)
-                    && Math.abs(lastHiveTx) <= HiveShotTuning.AIM_TOL_DEG);
+            // If the camera has not seen the hive for a second, the drivers are aiming by eye
+            // (hand speed): do not hold the shot back for a turret that has nothing to lock onto.
+            boolean aimOk = !autoAim || !aim.seenWithin(aimNow, 1.0)
+                    || (aim.seenWithin(aimNow, HiveShotTuning.AIM_SEEN_SEC)
+                        && Math.abs(lastHiveTx) <= HiveShotTuning.AIM_TOL_DEG);
             shot.update(aimNow, rangeNow, aimOk, wheelA, wheelB, rev, fire, launcher_velocity);
 
             double wheel = shot.wheelSpeed();
@@ -781,7 +785,7 @@ public class LlDrivemode extends LinearOpMode {
             telemetry.addData("wheel speed now", "%.0f / %.0f", Math.abs(wheelA), Math.abs(wheelB));
             telemetry.addData("blocker", shot.blockerOpen() ? "OPEN (firing)" : handBlocker ? "OPEN while B is held" : "closed");
             telemetry.addLine();
-            telemetry.addData("HIVE AIM (gp2 A)", turretServo == null
+            telemetry.addData("HIVE AIM (hold gp2 right bumper)", turretServo == null
                     ? "NO 'yaw'/'turret' SERVO IN CONFIG"
                     : (autoAim ? ">>> AIMING <<<" : "off"));
             if (turretServo != null && autoAim) {

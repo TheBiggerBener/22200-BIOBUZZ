@@ -34,11 +34,11 @@ import java.util.List;
  *
  * Gamepad 1: drive (same as LlDrivemode). Left bumper slow, right bumper fast.
  * Gamepad 2 - the SAME buttons as the main teleop (LlDrivemode), so practice carries over:
- *            A = aiming ON / OFF          left stick left/right = move the aim by hand
+ *            (aiming is on whenever the right bumper is held)   left stick left/right = move the aim by hand
  *            Y (aiming off) = turret back to the middle and forget the aim
  *            BACK = restart the gyro (it also restarts itself if it drops out)
  *   SHOOTING (the shooter loop, {@link HiveShot}):
- *            HOLD RIGHT BUMPER = spin the shooter wheels up (speed from the shot table, or by hand)
+ *            HOLD RIGHT BUMPER = aim the turret AND spin the shooter wheels up (speed from the shot table, or by hand)
  *            RIGHT TRIGGER = the intake.
  *                 wheels OFF: collect balls. The blocker stays closed.
  *                 wheels ON:  FIRE. Nothing feeds until the wheels are at speed (and, with aiming
@@ -305,8 +305,9 @@ public class HiveAimOpMode extends LinearOpMode {
             }
 
             // ---------------- aim, gamepad 2 ----------------
-            if (gamepad2.aWasPressed()) {
-                autoAim = !autoAim;
+            // ONE button (drivers asked 12-05): the right bumper aims AND spins the wheels.
+            if (gamepad2.right_bumper != autoAim) {
+                autoAim = gamepad2.right_bumper;
                 RobotLog.ii(LOG_TAG, "AIM switched %s", autoAim ? "ON" : "OFF");
             }
             boolean engaged = autoAim;
@@ -385,8 +386,9 @@ public class HiveAimOpMode extends LinearOpMode {
             // The camera does not have a new picture on every loop, so judge the aim by the LAST
             // picture that showed the hive. (On 12-05 judging it every loop paused the feed 142 times.)
             if (!Double.isNaN(aim.centerTx())) lastHiveTx = aim.centerTx();
-            boolean aimOk = !engaged || (aim.hasAim() && aim.seenWithin(now, HiveShotTuning.AIM_SEEN_SEC)
-                    && Math.abs(lastHiveTx) <= HiveShotTuning.AIM_TOL_DEG);
+            boolean aimOk = !engaged || !aim.seenWithin(now, 1.0)
+                    || (aim.seenWithin(now, HiveShotTuning.AIM_SEEN_SEC)
+                        && Math.abs(lastHiveTx) <= HiveShotTuning.AIM_TOL_DEG);
             shot.update(now, rangeNow, aimOk, wheelA, wheelB, rev && haveLauncher, fire && haveLauncher, manualSpeed);
 
             double wheel = shot.wheelSpeed();
@@ -461,8 +463,8 @@ public class HiveAimOpMode extends LinearOpMode {
             }
 
             // ---------------- telemetry ----------------
-            telemetry.addLine(engaged ? ">>> AIMING - gamepad 2 A switches it off <<<"
-                                      : "AIM OFF - gamepad 2 A switches it on");
+            telemetry.addLine(engaged ? ">>> AIMING - release the right bumper to stop <<<"
+                                      : "AIM OFF - hold gamepad 2 RIGHT BUMPER to aim and spin up");
             telemetry.addData("hive", !aim.hasAim() ? "not found yet"
                     : seen ? "IN VIEW (" + aim.tagsSeen() + " tags)" : "not in view, holding last aim");
             telemetry.addData("hive tx", aim.centerTx());
