@@ -33,10 +33,10 @@ public class HiveShotTuning {
 
     // ---------------- when is it ready ----------------
     public static boolean REQUIRE_AIM      = true;   // false = fire without the turret being on the hive
-    public static double AIM_TOL_DEG       = 3.0;    // the hive must be within this of the middle of the picture
+    public static double AIM_TOL_DEG       = 5.0;    // the hive must be within this of the middle of the picture
     public static double AIM_SEEN_SEC      = 0.3;    // ...and seen this recently
     public static double READY_FRAC        = 0.05;   // both wheels within 5% of the wanted speed (never tighter than READY_MIN_TPS)
-    public static double READY_DWELL_SEC   = 0.15;   // ...and staying there this long
+    public static double READY_DWELL_SEC   = 0.05;   // ...and staying there this long
     public static double PAUSE_FRAC        = 0.07;   // while firing: pause the feed if a wheel sags this far below the wanted speed. 12-05: at 0.035 ordinary wobble paused it 15 times in 8 s
 
     // ---------------- the parts ----------------
@@ -71,4 +71,11 @@ public class HiveShotTuning {
     public static double INTAKE_STALL_FRAC   = 0.25;  // "nearly stopped" = slower than this share of the asked speed
     public static double INTAKE_STALL_SEC    = 0.4;
     public static double INTAKE_HOLD_POWER   = 0.2;   // the light push that keeps the balls in place
+
+    // RAPID FIRE (drivers asked 12-05): once the wheels are close to speed, keep feeding. The feed
+    // only stops if the wheels fall a long way (RAPID_PAUSE_FRAC) and starts again the moment they
+    // are back in the ready band. Faster bursts; later balls in a burst can land a little short.
+    // false = wait for the wheels to settle after every ball (most accurate, about 0.6 s a ball).
+    public static boolean RAPID_FIRE        = true;
+    public static double RAPID_PAUSE_FRAC   = 0.30;
 }

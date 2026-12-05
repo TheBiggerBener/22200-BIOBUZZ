@@ -75,7 +75,8 @@ public final class HiveShot {
         double a = Math.abs(wheelA), b = Math.abs(wheelB);
         double tol = Math.max(HiveShotTuning.READY_FRAC * target, HiveShotTuning.READY_MIN_TPS);
         boolean atSpeed = target > 0 && Math.abs(a - target) <= tol && Math.abs(b - target) <= tol;
-        boolean sagging = target > 0 && Math.min(a, b) < target * (1.0 - HiveShotTuning.PAUSE_FRAC);
+        boolean sagging = target > 0 && Math.min(a, b) < target * (1.0 - (HiveShotTuning.RAPID_FIRE
+                ? HiveShotTuning.RAPID_PAUSE_FRAC : HiveShotTuning.PAUSE_FRAC));
         if (atSpeed) { if (Double.isNaN(speedOkSince)) speedOkSince = now; }
         else speedOkSince = Double.NaN;
         boolean steady = atSpeed && now - speedOkSince >= HiveShotTuning.READY_DWELL_SEC;
@@ -94,7 +95,8 @@ public final class HiveShot {
             else { go(State.REV, now); reason = "trigger held, " + waitingFor(aimGood, a, b); }
         } else if (state == State.OPENING) {
             reason = "opening the blocker";
-            if (now - stateSince >= HiveShotTuning.BLOCKER_OPEN_SEC) go(State.FEEDING, now);
+            // With the blocker on the B button there is nothing to wait for.
+            if (HiveShotTuning.BLOCKER_B_ONLY || now - stateSince >= HiveShotTuning.BLOCKER_OPEN_SEC) go(State.FEEDING, now);
         } else if (state == State.FEEDING) {
             reason = "FIRING";
             if (sagging || !aimGood) { go(State.RECOVER, now); pauses++; }
@@ -102,7 +104,7 @@ public final class HiveShot {
             reason = !aimGood ? "PAUSED - aim lost" : "PAUSED - wheels recovering";
             // Wait until the wheels have SETTLED at speed, not just passed through it on the way up.
             // (12-05: feeding on the way up sent ball 2 out 5% faster than ball 1.)
-            if (steady && aimGood) go(State.FEEDING, now);
+            if ((HiveShotTuning.RAPID_FIRE ? atSpeed : steady) && aimGood) go(State.FEEDING, now);
         }
     }
 
