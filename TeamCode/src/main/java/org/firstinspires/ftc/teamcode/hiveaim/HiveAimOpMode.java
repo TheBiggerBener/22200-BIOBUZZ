@@ -36,6 +36,13 @@ import java.util.List;
  *            left stick left/right = move the aim by hand
  *            Y (bumper released) = turret back to the middle and forget the aim
  *            BACK = restart the gyro (it also restarts itself if it drops out)
+ *   SHOOTING (the shooter loop, {@link HiveShot}):
+ *            HOLD LEFT BUMPER = spin the shooter wheels up (speed from the shot table, or by hand)
+ *            HOLD RIGHT TRIGGER = FIRE. Nothing feeds until the turret is on the hive and the
+ *                                 wheels are at speed; then the blocker opens and the intake feeds.
+ *            HOLD A = collect balls (intake in, blocker closed)   LEFT TRIGGER = intake backwards
+ *            dpad up / down = hand-picked wheel speed up / down
+ *            X = write this spot (distance and wheel speed) into the log as a SHOT_POINT
  *
  * FIRST RUN, robot on blocks, a hive tag in front of the camera:
  *   1. Hold the right bumper. The turret should turn TOWARD the tag and stop on it.
@@ -118,6 +125,37 @@ public class HiveAimOpMode extends LinearOpMode {
             limelight.start();
         }
 
+        // ---- shooter, intake and blocker: set up the same way as LlDrivemode ----
+        DcMotorEx launcher = hardwareMap.tryGet(DcMotorEx.class, "launcherMotor");
+        DcMotorEx launcher2 = hardwareMap.tryGet(DcMotorEx.class, "launcherMotor2");
+        DcMotorEx intake = hardwareMap.tryGet(DcMotorEx.class, "intake");
+        DcMotorEx intake2 = hardwareMap.tryGet(DcMotorEx.class, "intake2");
+        Servo blocker = hardwareMap.tryGet(Servo.class, "trap");
+        boolean haveLauncher = launcher != null && launcher2 != null;
+        boolean haveIntake = intake != null && intake2 != null;
+        if (haveLauncher) {
+            launcher.setDirection(DcMotorEx.Direction.FORWARD);
+            launcher.setMode(DcMotorEx.RunMode.RUN_USING_ENCODER);
+            launcher.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
+            launcher2.setDirection(DcMotorEx.Direction.REVERSE);
+            launcher2.setMode(DcMotorEx.RunMode.RUN_USING_ENCODER);
+            launcher2.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
+        }
+        if (haveIntake) {
+            intake.setDirection(DcMotorEx.Direction.FORWARD);
+            intake.setMode(DcMotorEx.RunMode.RUN_USING_ENCODER);
+            intake.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
+            intake2.setDirection(DcMotorEx.Direction.REVERSE);
+            intake2.setMode(DcMotorEx.RunMode.RUN_USING_ENCODER);
+            intake2.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
+        }
+        HiveShot shot = new HiveShot();
+        double manualSpeed = HiveShotTuning.MANUAL_SPEED;
+        double sentWheel = -1, sentIntake = 0, sentBlocker = -1;
+        double wheelA = 0, wheelB = 0;
+        ElapsedTime shotLogTimer = new ElapsedTime();
+        HiveShot.State loggedState = HiveShot.State.IDLE;
+
         HiveAim aim = new HiveAim();
         double[] sentPower = {9, 9, 9, 9};   // nothing sent yet
         double sentPosition = -1;
@@ -131,6 +169,7 @@ public class HiveAimOpMode extends LinearOpMode {
         ElapsedTime rateTimer = new ElapsedTime();
         int[] ids = new int[MAX_TAGS];
         double[] txs = new double[MAX_TAGS];
+        double[] tys = new double[MAX_TAGS];
         String tagText = "";
         int[] hiveTags = new int[0];
 
@@ -139,7 +178,10 @@ public class HiveAimOpMode extends LinearOpMode {
         telemetry.addData("gyro", imu == null ? "MISSING - aiming from the camera only" : "ok, hub set as " + orientation);
         telemetry.addData("pinpoint", pinpoint == null ? "not found (looked for odo, pinpoint) - using the hub gyro" : "found - heading comes from it");
         telemetry.addData("limelight", limelight == null ? "MISSING - cannot aim" : "ok");
-        telemetry.addLine("Gamepad 2: HOLD RIGHT BUMPER to aim.");
+        telemetry.addData("shooter", haveLauncher ? "ok" : "MISSING launcherMotor / launcherMotor2");
+        telemetry.addData("intake", haveIntake ? "ok" : "MISSING intake / intake2");
+        telemetry.addData("blocker", blocker != null ? "ok (servo 'trap')" : "MISSING servo 'trap'");
+        telemetry.addLine("Gamepad 2: HOLD RIGHT BUMPER to aim, LEFT BUMPER to spin up, RIGHT TRIGGER to fire.");
         telemetry.update();
 
         waitForStart();
@@ -219,6 +261,7 @@ public class HiveAimOpMode extends LinearOpMode {
                             if (count >= MAX_TAGS) break;
                             ids[count] = f.getFiducialId();
                             txs[count] = f.getTargetXDegrees();
+                            tys[count] = f.getTargetYDegrees();
                             count++;
                         }
                     }
@@ -249,6 +292,80 @@ public class HiveAimOpMode extends LinearOpMode {
                 servo.setPosition(position);
                 sentPosition = position;
             }
+            // ---------------- the shooter loop, gamepad 2 ----------------
+            // Distance to the hive from how high its tags sit in the picture.
+            double tySum = 0;
+            int tyCount = 0;
+            for (int i = 0; i < count; i++) {
+                for (int tag : hiveTags) {
+                    if (ids[i] == tag) { tySum += tys[i]; tyCount++; break; }
+                }
+            }
+            double hiveTy = tyCount > 0 ? tySum / tyCount : Double.NaN;
+            double rangeNow = Double.NaN;
+            double rise = HiveShotTuning.TAG_HEIGHT_IN - HiveShotTuning.CAMERA_HEIGHT_IN;
+            if (tyCount > 0 && HiveShotTuning.CAMERA_HEIGHT_IN > 0) {
+                double up = HiveShotTuning.CAMERA_PITCH_DEG + hiveTy;
+                if (up > 0.5) rangeNow = rise / Math.tan(Math.toRadians(up));
+            }
+
+            boolean rev = gamepad2.left_bumper;
+            boolean fire = gamepad2.right_trigger > 0.5;
+            if (gamepad2.dpadUpWasPressed()) manualSpeed += HiveShotTuning.MANUAL_STEP;
+            if (gamepad2.dpadDownWasPressed()) manualSpeed = Math.max(0, manualSpeed - HiveShotTuning.MANUAL_STEP);
+            // Wheel speeds are only read while they matter: each read costs loop time.
+            if (haveLauncher && (rev || fire)) {
+                wheelA = launcher.getVelocity();
+                wheelB = launcher2.getVelocity();
+            }
+            boolean aimOk = engaged && aim.hasAim() && aim.seenWithin(now, HiveShotTuning.AIM_SEEN_SEC)
+                    && Math.abs(aim.centerTx()) <= HiveShotTuning.AIM_TOL_DEG;
+            shot.update(now, rangeNow, aimOk, wheelA, wheelB, rev && haveLauncher, fire && haveLauncher, manualSpeed);
+
+            double wheel = shot.wheelSpeed();
+            if (haveLauncher && Math.abs(wheel - sentWheel) > 2.0) {
+                if (wheel > 0) {
+                    launcher.setVelocity(wheel);      // the same pair of commands LlDrivemode sends
+                    launcher2.setVelocity(-wheel);
+                } else {
+                    launcher.setPower(0.0);
+                    launcher2.setPower(0.0);
+                }
+                sentWheel = wheel;
+            }
+            double blockerPos = shot.blockerOpen() ? HiveShotTuning.BLOCKER_OPEN_POS : HiveShotTuning.BLOCKER_BLOCK_POS;
+            if (blocker != null && Math.abs(blockerPos - sentBlocker) > 0.001) {
+                blocker.setPosition(blockerPos);
+                sentBlocker = blockerPos;
+            }
+            double intakeSpeed = shot.feed() ? HiveShotTuning.FEED_SPEED
+                    : shot.blockerOpen() ? 0                              // paused mid-burst: hold the balls
+                    : gamepad2.a ? HiveShotTuning.COLLECT_SPEED
+                    : gamepad2.left_trigger > 0.05 ? -gamepad2.left_trigger * HiveShotTuning.COLLECT_SPEED : 0;
+            if (haveIntake && Math.abs(intakeSpeed - sentIntake) > 20.0) {
+                if (intakeSpeed != 0) {
+                    intake.setVelocity(intakeSpeed);
+                    intake2.setVelocity(intakeSpeed);
+                } else {
+                    intake.setPower(0.0);
+                    intake2.setPower(0.0);
+                }
+                sentIntake = intakeSpeed;
+            }
+            if (gamepad2.xWasPressed()) {
+                RobotLog.ii(LOG_TAG, "SHOT_POINT range=%.1f speed=%.0f ty=%.2f   (table row  %.0f:%.0f)",
+                        shot.rangeIn(), wheel, hiveTy, shot.rangeIn(), wheel);
+                telemetry.log().add(String.format("shot point  %.0f:%.0f", shot.rangeIn(), wheel));
+            }
+            if (shot.state() != loggedState
+                    || ((rev || fire) && shotLogTimer.seconds() >= 1.0 / Math.max(1.0, HiveAimTuning.LOG_HZ))) {
+                shotLogTimer.reset();
+                loggedState = shot.state();
+                RobotLog.ii(LOG_TAG, "SHOT state=%s range=%.1f want=%.0f wheels=%.0f/%.0f table=%b aimOk=%b tx=%.2f feed=%b pauses=%d",
+                        shot.state(), shot.rangeIn(), wheel, Math.abs(wheelA), Math.abs(wheelB),
+                        shot.speedFromTable(), aimOk, aim.centerTx(), shot.feed(), shot.pauses());
+            }
+
             loops++;
             if (rateTimer.seconds() >= 1.0) {
                 loopHz = loops / rateTimer.seconds();
@@ -279,6 +396,18 @@ public class HiveAimOpMode extends LinearOpMode {
             if (gyroDead) telemetry.addLine("!! GYRO OUT - holding last heading, restarting it. Aim is from the camera. !!");
             telemetry.addData("heading from", gyro.source());
             telemetry.addData("gyro dropouts / restarts", gyro.dropouts() + " / " + gyro.restarts());
+            telemetry.addLine("--- shooter ---");
+            telemetry.addData("shot", shot.reason());
+            telemetry.addData("distance in", HiveShotTuning.CAMERA_HEIGHT_IN <= 0 ? "unknown - set CAMERA_HEIGHT_IN and CAMERA_PITCH_DEG"
+                    : Double.isNaN(shot.rangeIn()) ? "no hive tag in view yet" : String.format("%.1f", shot.rangeIn()));
+            telemetry.addData("wheel speed wanted", "%.0f (%s)", rev || fire ? shot.wheelSpeed() : manualSpeed,
+                    shot.speedFromTable() ? "from the shot table" : "picked by hand, dpad up/down");
+            telemetry.addData("wheel speed now", "%.0f / %.0f", Math.abs(wheelA), Math.abs(wheelB));
+            telemetry.addData("feed pauses this run", shot.pauses());
+            if (HiveShotTuning.CAL_DISTANCE_IN > 0 && HiveShotTuning.CAMERA_HEIGHT_IN > 0 && tyCount > 0) {
+                telemetry.addData("camera tilt would be", "%.1f deg (put this in CAMERA_PITCH_DEG)",
+                        Math.toDegrees(Math.atan2(rise, HiveShotTuning.CAL_DISTANCE_IN)) - hiveTy);
+            }
             telemetry.addData("camera age ms", ageSec * 1000.0);
             telemetry.addData("loops per second", loopHz);
             if (aim.atLimit()) telemetry.addLine("TURRET AT ITS LIMIT - turn the robot toward the hive");
@@ -288,6 +417,9 @@ public class HiveAimOpMode extends LinearOpMode {
         for (DcMotorEx m : drive) {
             if (m != null) m.setPower(0.0);
         }
+        if (haveLauncher) { launcher.setPower(0.0); launcher2.setPower(0.0); }
+        if (haveIntake) { intake.setPower(0.0); intake2.setPower(0.0); }
+        if (blocker != null) blocker.setPosition(HiveShotTuning.BLOCKER_BLOCK_POS);
         if (limelight != null) limelight.stop();
     }
 
