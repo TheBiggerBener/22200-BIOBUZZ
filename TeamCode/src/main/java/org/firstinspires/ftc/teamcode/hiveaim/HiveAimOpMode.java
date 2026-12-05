@@ -159,6 +159,7 @@ public class HiveAimOpMode extends LinearOpMode {
         ElapsedTime shotLogTimer = new ElapsedTime();
         HiveShot.State loggedState = HiveShot.State.IDLE;
         boolean autoAim = false;       // gamepad 2 A switches it
+        double lastHiveTx = Double.NaN; // where the hive was in the last picture that showed it
         boolean handBlocker = false;   // gamepad 2 B: blocker held open by hand
         ElapsedTime rangeLogTimer = new ElapsedTime();
 
@@ -339,8 +340,11 @@ public class HiveAimOpMode extends LinearOpMode {
                 wheelB = launcher2.getVelocity();
             }
             // Aiming switched off means the drivers are aiming by hand: do not hold the shot back.
+            // The camera does not have a new picture on every loop, so judge the aim by the LAST
+            // picture that showed the hive. (On 12-05 judging it every loop paused the feed 142 times.)
+            if (!Double.isNaN(aim.centerTx())) lastHiveTx = aim.centerTx();
             boolean aimOk = !engaged || (aim.hasAim() && aim.seenWithin(now, HiveShotTuning.AIM_SEEN_SEC)
-                    && Math.abs(aim.centerTx()) <= HiveShotTuning.AIM_TOL_DEG);
+                    && Math.abs(lastHiveTx) <= HiveShotTuning.AIM_TOL_DEG);
             shot.update(now, rangeNow, aimOk, wheelA, wheelB, rev && haveLauncher, fire && haveLauncher, manualSpeed);
 
             double wheel = shot.wheelSpeed();
