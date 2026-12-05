@@ -14,7 +14,7 @@ public class HiveShotTuning {
     // "distance in inches : wheel speed in ticks per second", one pair per measured spot.
     // THESE ARE PLACEHOLDERS, NOT MEASURED. Measure real ones: see "Hive Aim" telemetry,
     // gamepad 2 X writes the current distance and speed into the log as a SHOT_POINT.
-    public static String  SHOT_TABLE       = "21:780, 28:800, 38.5:900, 49:940, 60.5:1090";
+    public static String  SHOT_TABLE       = "21:780, 28:800, 37.7:870, 49:920, 61.5:1050";
     public static boolean USE_TABLE        = true;  // false = always use the hand-picked speed. Turn on once the table is real.
     public static double  MANUAL_SPEED     = 900;   // starting hand-picked speed, ticks per second (dpad up/down changes it)
     public static double  MANUAL_STEP      = 20;
@@ -37,7 +37,7 @@ public class HiveShotTuning {
     public static double AIM_SEEN_SEC      = 0.3;    // ...and seen this recently
     public static double READY_FRAC        = 0.03;   // both wheels within 3% of the wanted speed (never tighter than READY_MIN_TPS)
     public static double READY_DWELL_SEC   = 0.15;   // ...and staying there this long
-    public static double PAUSE_FRAC        = 0.06;   // while firing: pause the feed if a wheel sags 10% below
+    public static double PAUSE_FRAC        = 0.035;   // while firing: pause the feed if a wheel sags 10% below
 
     // ---------------- the parts ----------------
     // GUESSED from LlDrivemode (it starts the servo at 0.27 and toggles to 0.0). Swap if backwards.
