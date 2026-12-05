@@ -35,7 +35,7 @@ public class HiveShotTuning {
     public static boolean REQUIRE_AIM      = true;   // false = fire without the turret being on the hive
     public static double AIM_TOL_DEG       = 3.0;    // the hive must be within this of the middle of the picture
     public static double AIM_SEEN_SEC      = 0.3;    // ...and seen this recently
-    public static double READY_FRAC        = 0.03;   // both wheels within 3% of the wanted speed (never tighter than READY_MIN_TPS)
+    public static double READY_FRAC        = 0.05;   // both wheels within 5% of the wanted speed (never tighter than READY_MIN_TPS)
     public static double READY_DWELL_SEC   = 0.15;   // ...and staying there this long
     public static double PAUSE_FRAC        = 0.035;   // while firing: pause the feed if a wheel sags 10% below
 
@@ -49,7 +49,7 @@ public class HiveShotTuning {
 
     // ---------------- added 12-05 from the shot-table session ----------------
     // The wheel speed reading moves in steps of 20, so "at speed" is never tighter than this.
-    public static double READY_MIN_TPS     = 30;
+    public static double READY_MIN_TPS     = 50;   // 12-05: the wheels settle 20-40 ABOVE the wanted speed; at 30 it kept waiting for them
     // Added to every speed from the table. Dpad up/down changes it while the table is in use.
     public static double TABLE_TRIM        = 0;
     // FAST RECOVERY: our own speed-control numbers for the shooter motors, so the wheels come
