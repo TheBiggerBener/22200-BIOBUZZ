@@ -13,12 +13,19 @@ import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.IMU;
 import com.qualcomm.robotcore.hardware.PIDFCoefficients;
+import com.qualcomm.robotcore.hardware.PwmControl;
 import com.qualcomm.robotcore.hardware.Servo;
+import com.qualcomm.robotcore.hardware.ServoImplEx;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.RobotLog;
 
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
+import org.firstinspires.ftc.teamcode.hiveaim.GyroGuard;
+import org.firstinspires.ftc.teamcode.hiveaim.HiveAim;
+import org.firstinspires.ftc.teamcode.hiveaim.HiveAimTuning;
+import org.firstinspires.ftc.teamcode.hiveaim.HiveFace;
+import org.firstinspires.ftc.teamcode.hiveaim.HiveShotTuning;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -59,14 +66,38 @@ import java.util.Map;
  */
 public class intakeOuttake {
 
-    // ---- TODO: THESE TAG IDS ARE A GUESS AND MUST BE CONFIRMED ----
-    // Last season (DECODE) the alliance goals were tag 20 (blue) and 24 (red). This field
-    // is different: BIOBUZZ.fmap places tags 30-37 and no 20 or 24 at all, so last year's
-    // numbers cannot be right here. In that fmap, 30-33 sit in one column (x = -0.32 m) and
-    // 34-37 in the other (x = +0.32 m), so one column per alliance is the obvious reading -
-    // hence 30 and 34 below. CONFIRM against the real field before trusting an auto to it.
-    public static final int BLUE_TARGET_TAG = 30;
-    public static final int RED_TARGET_TAG = 34;
+    // ================= WHICH TAGS BELONG TO WHICH ALLIANCE'S HIVE =================
+    // This used to be two hard-coded ids, BLUE = 30 and RED = 34, guessed from columns in
+    // BIOBUZZ.fmap before the tag layout had been properly worked out. They were wrong.
+    //
+    // HiveAimTuning has the real split, read off the game manual (section 9.9, Figure 9-17)
+    // and already used by teleop: RED is 30-37 and BLUE is 38-45, four tags to a cell and
+    // two cells to a hive. Under the old numbers a BLUE auto turned onto tag 30, which is a
+    // tag on the RED hive.
+    //
+    // So the ids are not written down twice any more. They come from HiveAimTuning, the same
+    // place teleop reads them, where they stay live-editable in Panels / FTC Dashboard.
+    // Change them there and teleop and every auto follow together.
+    //
+    // STILL WORTH CONFIRMING ON THE REAL FIELD. This is the best-sourced number in the repo,
+    // not a number anyone has watched a robot shoot with.
+
+    /** Every tag on this alliance's hive - both cells, in row order. */
+    public static int[] hiveTagsFor(boolean blue) {
+        int[][] faces = HiveAim.parseFaces(blue ? HiveAimTuning.HIVE_TAGS_BLUE
+                                                : HiveAimTuning.HIVE_TAGS_RED);
+        int n = 0;
+        for (int[] face : faces) n += face.length;
+        int[] all = new int[n];
+        int i = 0;
+        for (int[] face : faces) for (int tag : face) all[i++] = tag;
+        return all;
+    }
+
+    private static boolean isOneOf(int id, int[] ids) {
+        for (int candidate : ids) if (candidate == id) return true;
+        return false;
+    }
 
     // Intake power used by intakeBalls() and shootBalls(). ONE place to change it - the
     // intake has been overheating, and if you lower it, lower it here.
@@ -91,8 +122,32 @@ public class intakeOuttake {
     public final DcMotorEx launcher;
     public final DcMotorEx launcher2;
 
+    // --- the turret: "yaw" if the config has it, else "turret", the same two names and the
+    // same order LlDrivemode looks them up in. Optional like the launcher: no turret servo
+    // means the aiming below quietly does nothing instead of throwing.
+    public final Servo turretServo;
+    private final String turretName;
+
     private final List<String> missing = new ArrayList<>();
     private final ElapsedTime turningTime = new ElapsedTime();
+
+    // --- hive aim state. See the HIVE AIM section near the bottom of this file. ---
+    private static final int MAX_TAGS = 16;
+    private final HiveAim aim = new HiveAim();
+    private final HiveFace facePicker = new HiveFace();
+    private final GyroGuard gyro;
+    private final ElapsedTime aimClock = new ElapsedTime();
+    private final int[] hiveIds = new int[MAX_TAGS];
+    private final double[] hiveTxs = new double[MAX_TAGS];
+    private final double[] hiveTys = new double[MAX_TAGS];
+    private String hiveTagText = "";
+    private int[][] hiveFaces = new int[0][];
+    private int[] hiveTags = new int[0];
+    private int hiveFace = 0;
+    private int hiveCount = 0;
+    private double hiveAgeSec = 0;
+    private double lastHiveTx = Double.NaN;
+    private double sentTurretPosition = -1;
 
     public intakeOuttake(HardwareMap hardwareMap) {
         // --- drivetrain: names and directions match LlDrivemode.java ---
@@ -119,13 +174,44 @@ public class intakeOuttake {
         intake.setMode(DcMotorEx.RunMode.RUN_USING_ENCODER);
         intake.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
 
-        // --- IMU: orientation copied from LlDrivemode.java (UP / FORWARD).
-        // Last season's file said RIGHT / UP; that was a different robot. Do not "restore" it.
+        // --- IMU: how the Control Hub sits on the robot, from HiveAimTuning.
+        //
+        // THIS CHANGED, AND IT IS A REVIEW-FLAGGED CHANGE. This file used to hard-code
+        // logo UP / usb FORWARD. HiveAimTuning says logo FORWARD / usb UP, with a note that
+        // a coach physically checked on 12-03 that the hub stands on end with its USB ports
+        // up, and LlDrivemode was corrected to match. Both cannot be right, and the aiming
+        // below needs a correct heading or the turret points wrong the moment the robot turns.
+        //
+        // Nothing in this class used the heading for driving before - turnToTag only passed
+        // it to limelight.updateRobotOrientation(), which affects MegaTag field pose and not
+        // the tx that turnToTag actually steers on - so this cannot change how an existing
+        // auto drives. CONFIRM the hub orientation on the robot anyway.
+        RevHubOrientationOnRobot.LogoFacingDirection logoFacing =
+                RevHubOrientationOnRobot.LogoFacingDirection.FORWARD;
+        RevHubOrientationOnRobot.UsbFacingDirection usbFacing =
+                RevHubOrientationOnRobot.UsbFacingDirection.UP;
+        try {
+            logoFacing = RevHubOrientationOnRobot.LogoFacingDirection.valueOf(
+                    HiveAimTuning.LOGO_FACING.trim().toUpperCase());
+            usbFacing = RevHubOrientationOnRobot.UsbFacingDirection.valueOf(
+                    HiveAimTuning.USB_FACING.trim().toUpperCase());
+        } catch (IllegalArgumentException bad) {
+            // A typo in the dashboard must not stop an auto running.
+            RobotLog.ww("intakeOuttake",
+                    "bad LOGO_FACING/USB_FACING in HiveAimTuning - using logo FORWARD, usb UP");
+        }
+        // Kept in a variable because GyroGuard needs it to re-initialise a gyro it restarts.
+        IMU.Parameters imuParameters = new IMU.Parameters(
+                new RevHubOrientationOnRobot(logoFacing, usbFacing));
         imu = hardwareMap.get(IMU.class, "imu");
-        imu.initialize(new IMU.Parameters(new RevHubOrientationOnRobot(
-                RevHubOrientationOnRobot.LogoFacingDirection.UP,
-                RevHubOrientationOnRobot.UsbFacingDirection.FORWARD
-        )));
+        imu.initialize(imuParameters);
+
+        // Heading for the turret, from the CONTROL HUB gyro only - no Pinpoint passed in on
+        // purpose. In autonomous Pedro's localizer owns "odo" (see the note at the top of
+        // this file), and two objects talking to one I2C device fight over it. An auto that
+        // has a follower should hand Pedro's heading to updateAim() instead; this is the
+        // fallback for one that does not.
+        gyro = new GyroGuard(imu, imuParameters);
 
         // --- optional hardware: null rather than an exception if not configured ---
         garden1 = track(hardwareMap.tryGet(Servo.class, "garden"), "garden");
@@ -139,12 +225,35 @@ public class intakeOuttake {
             launcher.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
             launcher2.setDirection(DcMotorEx.Direction.REVERSE);
             launcher2.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+            PIDFCoefficients pidfCoefficients = new PIDFCoefficients(HiveShotTuning.LAUNCHER_P, HiveShotTuning.LAUNCHER_I, 0, HiveShotTuning.LAUNCHER_F);
+            launcher.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, pidfCoefficients);
+            launcher2.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, pidfCoefficients);
         }
 
         if (limelight != null) {
             limelight.pipelineSwitch(TagDistance.APRILTAG_PIPELINE);
+            limelight.setPollRateHz(100);   // HiveAim wants the freshest frame available
             limelight.start();
         }
+
+        // --- the turret servo, looked up exactly as LlDrivemode looks it up ---
+        Servo foundTurret = hardwareMap.tryGet(Servo.class, "yaw");
+        String foundName = "yaw";
+        if (foundTurret == null) {
+            foundTurret = hardwareMap.tryGet(Servo.class, "turret");
+            foundName = "turret";
+        }
+        if (foundTurret == null) {
+            foundName = "none";
+            missing.add("yaw/turret");
+        }
+        // The wider pulse range is what gives the turret its full travel; without it the
+        // servo stops short of both ends and the aim clips before it reaches the hive.
+        if (foundTurret instanceof ServoImplEx) {
+            ((ServoImplEx) foundTurret).setPwmRange(new PwmControl.PwmRange(500, 2500));
+        }
+        turretServo = foundTurret;
+        turretName = foundName;
 
         if (!missing.isEmpty()) {
             RobotLog.ww("intakeOuttake", "not configured on this robot: %s", missingDevices());
@@ -254,13 +363,17 @@ public class intakeOuttake {
             // Pick OUR tag out of everything in frame. Keeping whichever tag came last in
             // the list means that with several tags visible the right one gets missed while
             // the camera is staring straight at it.
-            int wantedId = blue ? BLUE_TARGET_TAG : RED_TARGET_TAG;
+            // Our hive carries eight tags, so "our tag" is whichever of them sits nearest
+            // the middle of the picture: the steadiest one to turn onto, and it does not
+            // matter which of the two cells it belongs to - both are on the same hive.
+            int[] ourTags = hiveTagsFor(blue);
             LLResultTypes.FiducialResult target = null;
             if (isValid) {
                 for (LLResultTypes.FiducialResult fid : llResult.getFiducialResults()) {
-                    if (fid.getFiducialId() == wantedId) {
+                    if (!isOneOf(fid.getFiducialId(), ourTags)) continue;
+                    if (target == null || Math.abs(fid.getTargetXDegrees())
+                            < Math.abs(target.getTargetXDegrees())) {
                         target = fid;
-                        break;
                     }
                 }
             }
@@ -505,6 +618,260 @@ public class intakeOuttake {
             }
         }
         return false;
+    }
+
+    // =====================================================================================
+    //  HIVE AIM - pointing the turret at the hive, for autonomous.
+    //
+    //  This is LlDrivemode's aiming, moved here so an auto can use it. The thinking is NOT
+    //  copied: HiveAim, HiveFace, GyroGuard and HiveAimTuning are the very same classes
+    //  teleop uses, so a value fixed on the practice field fixes teleop and auto together.
+    //
+    //  WHAT IT DOES, in one line: every camera picture is turned into a DIRECTION ON THE
+    //  FIELD to the hive, and the turret is then sent to (that direction - where the robot is
+    //  facing) every loop. So the turret keeps pointing at the hive while Pedro drives the
+    //  robot wherever it likes, and it does not need the camera to be seeing anything right
+    //  now. HiveAim's own comment explains why that beats "turn until the tag is centred".
+    //
+    //  THE ROBOT DOES NOT TURN. Nothing in this section writes a drive motor - only the
+    //  turret servo. That is the point of it for autonomous: turnToTag above spins the whole
+    //  drivetrain, which fights Pedro holding its path, and a turret makes that unnecessary.
+    //
+    //  HOW TO USE IT from one of our iterative autos:
+    //
+    //      public void start() {
+    //          take.resetAim();                           // turret to the middle, aim forgotten
+    //      }
+    //
+    //      public void loop() {
+    //          follower.update();
+    //          take.updateAim(true, true,                 // true = blue alliance, true = aim now
+    //                  Math.toDegrees(follower.pose().heading()));
+    //          statePathUpdate();
+    //      }
+    //
+    //  Call updateAim() EVERY loop, including while the turret should hold still (pass
+    //  engaged = false). It keeps working out where the hive is from the camera even when it
+    //  is not moving the turret, so the first shot does not have to wait for a picture.
+    //
+    //  WHERE THE HEADING COMES FROM - the one real difference from teleop. In teleop
+    //  GyroGuard reads the goBILDA Pinpoint. In autonomous Pedro's localizer owns that same
+    //  I2C device (see Constants.java and the note at the top of this file), and two objects
+    //  talking to one I2C device fight over it. So there are two calls:
+    //
+    //    - updateAim(blue, engaged, headingDeg) - PREFERRED. Hand it Pedro's heading, in
+    //      DEGREES: Math.toDegrees(follower.pose().heading()). It is the fused heading Pedro
+    //      is already steering with and it costs no extra device read.
+    //    - updateAim(blue, engaged) - GyroGuard on the CONTROL HUB gyro only, for an auto
+    //      with no follower to hand.
+    //
+    //  A heading that is CONSTANTLY off by some amount corrects itself - the camera re-fixes
+    //  the field direction within a frame or two. A heading with the WRONG SIGN does not: the
+    //  turret then runs AWAY from the hive as the robot turns. If that is what the robot does,
+    //  flip HEADING_SIGN in HiveAimTuning; or set USE_HEADING false to aim from the camera
+    //  alone, which is slower in a turn but cannot run away.
+    // =====================================================================================
+
+    /**
+     * Forget the aim and put the turret back in the middle. Call from the auto's start().
+     */
+    public void resetAim() {
+        aim.reset();
+        facePicker.reset();
+        hiveFace = 0;
+        hiveCount = 0;
+        hiveAgeSec = 0;
+        lastHiveTx = Double.NaN;
+        sentTurretPosition = -1;
+        aimClock.reset();
+        if (turretServo != null) turretServo.setPosition(0.5);
+        RobotLog.ii("intakeOuttake", "HIVE_AIM reset, turret=%s", turretName);
+    }
+
+    /** Aim using the Control Hub gyro for the heading. See the section comment above. */
+    public void updateAim(boolean blue, boolean engaged) {
+        updateAim(blue, engaged, Double.NaN);
+    }
+
+    /**
+     * Aim, once per loop.
+     *
+     * @param blue       true for the blue alliance's hive, false for red
+     * @param engaged    true = move the turret; false = keep learning but hold it still
+     * @param headingDeg the robot's heading in DEGREES, left positive - from Pedro:
+     *                   Math.toDegrees(follower.pose().heading()). Pass Double.NaN to use
+     *                   the Control Hub gyro instead.
+     */
+    public void updateAim(boolean blue, boolean engaged, double headingDeg) {
+        double now = aimClock.seconds();
+
+        // Re-read the tag list only when the dashboard text actually changes.
+        String wantedTags = blue ? HiveAimTuning.HIVE_TAGS_BLUE : HiveAimTuning.HIVE_TAGS_RED;
+        if (!wantedTags.equals(hiveTagText)) {
+            hiveTagText = wantedTags;
+            hiveFaces = HiveAim.parseFaces(hiveTagText);
+            hiveTags = hiveFaces.length > 0 ? hiveFaces[0] : new int[0];
+            hiveFace = 0;
+            facePicker.reset();
+            RobotLog.ii("intakeOuttake", "HIVE_TAGS %s (%s alliance)",
+                    hiveTagText, blue ? "blue" : "red");
+        }
+
+        // --- heading ---
+        double aimHeading = 0;
+        if (HiveAimTuning.USE_HEADING) {
+            if (!Double.isNaN(headingDeg)) {
+                aimHeading = HiveAimTuning.HEADING_SIGN * headingDeg;
+            } else {
+                // Called every loop even when it is out, so its stitching stays current.
+                double guarded = gyro.heading(now);
+                if (!gyro.isOut()) aimHeading = HiveAimTuning.HEADING_SIGN * guarded;
+            }
+        }
+
+        // --- the camera. How OLD the picture is matters as much as what is in it: HiveAim
+        // needs the age to work out where the turret was pointing when it was taken. ---
+        hiveCount = 0;
+        hiveAgeSec = 0;
+        if (limelight != null) {
+            LLResult aimResult = limelight.getLatestResult();
+            if (aimResult != null && aimResult.isValid()) {
+                hiveAgeSec = (aimResult.getCaptureLatency()
+                        + aimResult.getTargetingLatency()
+                        + aimResult.getStaleness()) / 1000.0;
+                List<LLResultTypes.FiducialResult> aimFids = aimResult.getFiducialResults();
+                if (aimFids != null) {
+                    for (LLResultTypes.FiducialResult f : aimFids) {
+                        if (hiveCount >= MAX_TAGS) break;
+                        hiveIds[hiveCount] = f.getFiducialId();
+                        hiveTxs[hiveCount] = f.getTargetXDegrees();
+                        hiveTys[hiveCount] = f.getTargetYDegrees();
+                        hiveCount++;
+                    }
+                }
+            }
+        }
+        if (hiveAgeSec > 0.5) hiveCount = 0;   // too old to act on
+
+        // --- the hive has two cells; aim at the nearer one the camera can see ---
+        if (hiveFaces.length > 0) {
+            int face = facePicker.pick(hiveFaces, hiveIds, hiveTys, hiveCount, now);
+            if (face != hiveFace) RobotLog.ii("intakeOuttake", "HIVE_FACE %d -> %d", hiveFace, face);
+            hiveFace = face;
+            hiveTags = hiveFaces[hiveFace];
+        }
+
+        // NaN = "no turning speed straight from the gyro", so HiveAim works it out from the
+        // headings it has been given. Asking this hub for its turning speed as well as its
+        // heading broke every heading read on 12-03 - see USE_GYRO_RATE in HiveAimTuning.
+        aim.setMeasuredYawRate(Double.NaN);
+        aim.update(now, aimHeading, hiveTags, hiveIds, hiveTxs, hiveCount, hiveAgeSec,
+                engaged && turretServo != null);
+
+        if (!Double.isNaN(aim.centerTx())) lastHiveTx = aim.centerTx();
+
+        if (turretServo != null) {
+            double aimPosition = aim.servoPosition();
+            // Only send a changed command: each one costs milliseconds on the bus, and a
+            // slow loop is a late turret.
+            if (Math.abs(aimPosition - sentTurretPosition) > 0.0002) {
+                turretServo.setPosition(aimPosition);
+                sentTurretPosition = aimPosition;
+            }
+        }
+    }
+
+    /**
+     * True when the turret is on the hive well enough to shoot: the hive has been seen
+     * recently AND it is within tolDeg of the middle of the picture.
+     */
+    public boolean aimLocked(double tolDeg) {
+        return aim.hasAim()
+                && aim.seenWithin(aimClock.seconds(), HiveShotTuning.AIM_SEEN_SEC)
+                && !Double.isNaN(lastHiveTx)
+                && Math.abs(lastHiveTx) <= tolDeg;
+    }
+
+    /**
+     * aimLocked() with the same tolerance teleop uses: a window that follows the distance,
+     * so "good enough" means pointing within a few inches of the middle of the cell rather
+     * than a fixed number of degrees.
+     */
+    public boolean aimLocked() {
+        return aimLocked(HiveShotTuning.aimTolDeg(cellDist()));
+    }
+
+    // --- for telemetry. Put these on the Driver Station while testing: an auto that is
+    // aiming at nothing looks exactly like an auto that is aiming perfectly. ---
+
+    /** "none" when no turret servo is configured, else the config name in use. */
+    public String turretName()      { return turretServo == null ? "none" : turretName; }
+    /** Has it ever worked out a direction to the hive? */
+    public boolean aimHasTarget()   { return aim.hasAim(); }
+    /** How many of the hive's tags the aiming used in the last picture. */
+    public int aimTagsSeen()        { return aim.tagsSeen(); }
+    /** All tags the camera saw last loop, ours or not. */
+    public int tagsInView()         { return hiveCount; }
+    /** How old the last usable picture was, in seconds. */
+    public double aimFrameAgeSec()  { return hiveAgeSec; }
+    /** Where the hive sits in the picture, degrees. 0 = dead centre. NaN = not seen. */
+    public double aimCenterTx()     { return aim.centerTx(); }
+    /** The direction to the hive on the field, degrees. */
+    public double aimBearingDeg()   { return aim.bearingDeg(); }
+    /** Where the turret is being told to point, degrees from straight ahead. */
+    public double aimCommandDeg()   { return aim.commandDeg(); }
+    /** The servo position being sent, 0..1. */
+    public double turretPosition()  { return aim.servoPosition(); }
+    /** True when the turret has run out of travel - it cannot turn any further that way. */
+    public boolean aimAtTravelLimit() { return aim.atLimit(); }
+    /** Which cell of the hive it is aiming at. */
+    public int aimHiveFace()        { return hiveFace; }
+
+    /**
+     * Aim at the hive and finish once it is locked on, for a Road Runner sequence or
+     * startAction()/updateAction().
+     *
+     * This uses the CONTROL HUB gyro for the heading, because an Action has no follower to
+     * ask. In a Pedro auto, prefer calling updateAim(blue, engaged, headingDeg) from loop()
+     * and reading aimLocked() in the state machine - the turret then keeps aiming through
+     * the rest of the auto instead of stopping when this Action finishes.
+     */
+    public class aimAtHive implements Action {
+        private final boolean blue;
+        private final double tolDeg;
+        private final double timeoutSec;
+        private final ElapsedTime aimingTime = new ElapsedTime();
+
+        public aimAtHive(boolean blue, double tolDeg, double timeoutSec) {
+            this.blue = blue;
+            this.tolDeg = tolDeg;
+            this.timeoutSec = timeoutSec;
+        }
+
+        @Override
+        public boolean run(@NonNull TelemetryPacket packet) {
+            if (turretServo == null) {
+                RobotLog.ww("intakeOuttake", "aimAtHive: no turret servo configured, skipping");
+                return false;
+            }
+            updateAim(blue, true);
+            if (aimLocked(tolDeg)) return false;
+            if (aimingTime.seconds() > timeoutSec) {
+                RobotLog.ww("intakeOuttake",
+                        "aimAtHive: gave up after %.1f s (tx=%.1f, seen=%s)",
+                        aimingTime.seconds(), lastHiveTx, aim.hasAim());
+                return false;
+            }
+            return true;
+        }
+    }
+
+    public Action aimAtHiveAction(boolean blue) {
+        return new aimAtHive(blue, HiveShotTuning.AIM_TOL_DEG, 2.0);
+    }
+
+    public Action aimAtHiveAction(boolean blue, double tolDeg, double timeoutSec) {
+        return new aimAtHive(blue, tolDeg, timeoutSec);
     }
 
     /**
