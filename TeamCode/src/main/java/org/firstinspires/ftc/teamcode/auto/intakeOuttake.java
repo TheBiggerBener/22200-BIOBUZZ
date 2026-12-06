@@ -211,17 +211,25 @@ public class intakeOuttake {
         intake.setMode(DcMotorEx.RunMode.RUN_USING_ENCODER);
         intake.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
 
-        // intake2 had NO mode set here at all, which left it in RUN_WITHOUT_ENCODER. The
-        // shooter feed below asks for a SPEED (ticks per second), and setVelocity() needs
-        // the encoder, so the mode is set now - exactly as LlDrivemode sets it.
+        // intake2 now matches LlDrivemode exactly: REVERSE, RUN_USING_ENCODER, FLOAT.
         //
-        // ITS DIRECTION IS DELIBERATELY NOT TOUCHED, AND SOMEBODY NEEDS TO LOOK AT THAT.
-        // LlDrivemode sets intake2 to REVERSE and then drives both intakes with the SAME
-        // positive number. This class leaves intake2 FORWARD, and the autos also drive both
-        // with the same positive number. Those two cannot both be right on one robot: in one
-        // of them the second intake motor is turning the wrong way. Changing it here would
-        // be a motor-direction change to running autos, so it is flagged and left alone -
-        // ask a coach which way the rollers actually need to turn.
+        // *** THIS IS A MOTOR DIRECTION CHANGE. READ THIS BEFORE THE FIRST RUN. ***
+        // This class used to leave intake2 FORWARD while LlDrivemode set it REVERSE, and both
+        // drive the two intakes with the SAME positive number - so one of the two files was
+        // turning the second roller backwards. Teleop is the one that gets driven every
+        // practice, so teleop's direction is taken as the correct one and this file was
+        // brought into line (student's call, 12-06).
+        //
+        // WHAT THIS CHANGES FOR EXISTING AUTOS: any auto that writes take.intake2 directly -
+        // bluePreGardenShootTag does, at setPower(1.0) - now spins that roller the OTHER WAY
+        // than it did yesterday. If an auto used to intake and now spits balls out, this is
+        // why, and it means teleop was the wrong one of the two. Check it at low speed with a
+        // ball in the intake BEFORE running a full auto.
+        //
+        // The mode and zero-power behaviour were never set here at all, which left intake2 in
+        // RUN_WITHOUT_ENCODER. The shooter feed asks for a SPEED in ticks per second, and
+        // setVelocity() needs the encoder, so they are set now too.
+        intake2.setDirection(DcMotorEx.Direction.REVERSE);
         intake2.setMode(DcMotorEx.RunMode.RUN_USING_ENCODER);
         intake2.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
 
