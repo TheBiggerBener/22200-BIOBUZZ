@@ -338,7 +338,7 @@ public class LlDrivemode extends LinearOpMode {
         int hiveFace = 0;                   // which face the camera is looking at
         HiveFace facePicker = new HiveFace();
         ElapsedTime tagLogTimer = new ElapsedTime();
-        boolean autoAim = false;
+        boolean autoAim = true;
         double sentTurretPosition = -1;
         ElapsedTime aimClock = new ElapsedTime();
         double lastAimNow = 0;
@@ -382,14 +382,14 @@ public class LlDrivemode extends LinearOpMode {
 
             // Hand speeds, used only when the camera cannot see the hive (no distance).
             // They sit on the measured shot table: about 2 ft, 3.5 ft and 5 ft from the hive.
-            /*if (gamepad2.dpad_left) {
+            if (gamepad2.dpad_left) {
                 launcher_velocity = 1090.0;
             } else if (gamepad2.dpad_right) {
                 launcher_velocity = 920.0;
             } else if (gamepad2.dpad_down) {
                 launcher_velocity = 800.0;
             }
-            */
+
             // (the launcher itself is driven by the SHOOTER LOOP further down)
 
             double speedMultiplier = 1.0;
@@ -443,7 +443,7 @@ public class LlDrivemode extends LinearOpMode {
 
 
 
-            // PID STUFF
+            /* PID STUFF
 
             if (gamepad1.b) {
 
@@ -465,6 +465,8 @@ public class LlDrivemode extends LinearOpMode {
                 HiveShotTuning.LAUNCHER_P -= stepSizes[stepIndex];
             }
 
+
+             */
             if (launcher != null) {
                 PIDFCoefficients pidfCoefficients = new PIDFCoefficients(HiveShotTuning.LAUNCHER_P,
                         HiveShotTuning.LAUNCHER_I, 0, HiveShotTuning.LAUNCHER_F);

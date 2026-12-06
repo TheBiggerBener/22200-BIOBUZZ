@@ -166,6 +166,7 @@ public class intakeOuttake {
     private double sentBlocker = -1;
     private double blockerOpenSince = Double.NaN;
     private boolean shotDrivingIntake = false;
+    private boolean requireAim = true;
 
     // --- the intake, the light, the battery ---
     private boolean collectOn = false;
@@ -1146,6 +1147,20 @@ public class intakeOuttake {
     }
 
     /**
+     * The shooter, with the aim requirement under the auto's control.
+     *
+     * requireAim false lets it shoot without the turret being locked on. That is how an auto
+     * avoids scoring NOTHING when the camera cannot find the hive - shoot roughly rather than
+     * not at all - and it is the auto's decision to make, not this class's. Pass true
+     * normally; drop to false only as a timed fallback.
+     */
+    public void updateShot(boolean rev, boolean fire, double manualSpeed, boolean requireAim) {
+        this.requireAim = requireAim;
+        updateShot(rev, fire, manualSpeed);
+        this.requireAim = true;
+    }
+
+    /**
      * The shooter, once per loop. Call it EVERY loop, including with rev and fire false -
      * that is what spins the wheels down and closes the blocker again.
      *
@@ -1174,6 +1189,7 @@ public class intakeOuttake {
         // No turret servo configured at all counts as OK - nothing can aim, so nothing should
         // be waiting for an aim.
         boolean aimOk = turretServo == null
+                || !requireAim
                 || aimLocked(HiveShotTuning.aimTolDeg(shot.rangeIn()));
 
         shot.update(now, hiveRangeIn, aimOk, wheelA, wheelB, rev, fire, manualSpeed);
