@@ -16,9 +16,11 @@ import com.qualcomm.robotcore.hardware.PIDFCoefficients;
 import com.qualcomm.robotcore.hardware.PwmControl;
 import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.hardware.ServoImplEx;
+import com.qualcomm.robotcore.hardware.VoltageSensor;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.RobotLog;
 
+import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
 import org.firstinspires.ftc.teamcode.hiveaim.GyroGuard;
@@ -125,6 +127,9 @@ public class intakeOuttake {
     public final DcMotorEx launcher2;
     /** The ball blocker, config name "trap". Null when the robot is not configured for it. */
     public final Servo blocker;
+    /** The status light, config name "rgb". Tells the drive team what the shooter is doing. */
+    public final Servo rgbLight;
+    private final VoltageSensor battery;
 
     // --- the turret: "yaw" if the config has it, else "turret", the same two names and the
     // same order LlDrivemode looks them up in. Optional like the launcher: no turret servo
@@ -161,6 +166,25 @@ public class intakeOuttake {
     private double sentBlocker = -1;
     private double blockerOpenSince = Double.NaN;
     private boolean shotDrivingIntake = false;
+
+    // --- the intake, the light, the battery ---
+    private boolean collectOn = false;
+    private double collectSpeed = 0;
+    private boolean collectDrivingIntake = false;
+    private boolean intakeEased = false;
+    private double intakeStallSince = Double.NaN;
+    private final ElapsedTime lightTimer = new ElapsedTime();
+    private double sentLight = -1;
+    private final ElapsedTime batteryTimer = new ElapsedTime();
+    private double batteryVolts = Double.NaN;
+    private double batteryLowest = Double.NaN;
+
+    // --- which alliance's hive, when set once instead of passed every call ---
+    private boolean blueAlliance = true;
+
+    // null = never commanded. A Servo's getPosition() reports the last position SENT, so
+    // before anything is sent it reads 0.0 - which would look exactly like "deployed".
+    private Boolean gardenDeployed = null;
 
     public intakeOuttake(HardwareMap hardwareMap) {
         // --- drivetrain: names and directions match LlDrivemode.java ---
@@ -250,6 +274,17 @@ public class intakeOuttake {
         // name LlDrivemode uses for it. Optional: no blocker configured and the shooter below
         // simply never waits for one.
         blocker = track(hardwareMap.tryGet(Servo.class, "trap"), "trap");
+        // The status light LlDrivemode drives, so an auto can say the same things to the drive
+        // team from across the field.
+        rgbLight = track(hardwareMap.tryGet(Servo.class, "rgb"), "rgb");
+
+        // The battery, for the voltage log. Every Control Hub has one, so this cannot be
+        // missing - but an empty iterator would throw, so it is guarded anyway.
+        VoltageSensor foundBattery = null;
+        if (hardwareMap.voltageSensor.iterator().hasNext()) {
+            foundBattery = hardwareMap.voltageSensor.iterator().next();
+        }
+        battery = foundBattery;
 
         if (launcher != null) {
             launcher.setDirection(DcMotorEx.Direction.FORWARD);
@@ -510,9 +545,77 @@ public class intakeOuttake {
         }
     }
 
-    /** The two garden servo positions LlDrivemode toggles between. */
+    // ================================= THE GARDEN =================================
+    // THE REPO DISAGREES WITH ITSELF ABOUT THESE SERVOS AND SOMEBODY HAS TO SETTLE IT.
+    // Three files drive the same two servos three different ways:
+    //
+    //   LlDrivemode      the two move OPPOSITE ways: (garden 0.75, garden2 0.25) <-> (0.0, 1.0)
+    //   gTurret          the two move TOGETHER: both 0.4 <-> both 1.0
+    //   lab/LabTestController  together as well, 0.4 <-> 1.0
+    //
+    // Opposite and together cannot both be right for one pair of arms. If they are mirror
+    // mounted, LlDrivemode is right and the other two drive one arm backwards; if they are
+    // mounted the same way round, it is the other way about. WATCH THE ARMS ON THE ROBOT and
+    // delete whichever of these is wrong - do not leave all three.
+    //
+    // Until then BOTH are here, named for what they do, so an auto cannot pick one by accident:
+    //   setGardenOpen(true/false)  LlDrivemode's pair of positions (opposite)
+    //   setGarden(position)        both servos to the same place (gTurret and the lab's way)
+
+    /** LlDrivemode's stowed pair. */
+    public static final double GARDEN1_STOWED = 0.75, GARDEN2_STOWED = 0.25;
+    /** LlDrivemode's deployed pair. */
+    public static final double GARDEN1_DEPLOYED = 0.0, GARDEN2_DEPLOYED = 1.0;
+    /** The two positions gTurret and the lab controller toggle between (both servos together). */
     public static final double GARDEN_POSITION_ONE = 1.0;
     public static final double GARDEN_POSITION_FOUR_TENTHS = 0.4;
+
+    /**
+     * Deploy or stow the garden, the way teleop does it - the two servos opposite each other.
+     *
+     * NOTE this does NOT run at init. LlDrivemode stows the garden the moment teleop starts;
+     * an auto does not, because the robot has to fit its starting size and nobody should find
+     * the arms moving while they are lining up on the tile. Call it from the auto when it is
+     * ready to move them.
+     */
+    public void setGardenOpen(boolean open) {
+        if (garden1 != null) garden1.setPosition(open ? GARDEN1_DEPLOYED : GARDEN1_STOWED);
+        if (garden2 != null) garden2.setPosition(open ? GARDEN2_DEPLOYED : GARDEN2_STOWED);
+        gardenDeployed = open;
+    }
+
+    /** True when the garden has been sent to its deployed pair. False until it has. */
+    public boolean gardenOpen() {
+        return gardenDeployed != null && gardenDeployed;
+    }
+
+    /** False until setGardenOpen() or toggleGarden() has actually been called. */
+    public boolean gardenKnown() {
+        return gardenDeployed != null;
+    }
+
+    /** Swap the garden between deployed and stowed - teleop's gamepad 2 X, for an auto. */
+    public void toggleGarden() {
+        setGardenOpen(!gardenOpen());
+    }
+
+    public Action setGardenOpenAction(boolean open) {
+        return new setGardenOpen(open);
+    }
+
+    public class setGardenOpen implements Action {
+        private final boolean open;
+
+        public setGardenOpen(boolean open) {
+            this.open = open;
+        }
+
+        @Override
+        public boolean run(@NonNull TelemetryPacket packet) {
+            setGardenOpen(open);
+            return false;
+        }
+    }
 
     // =====================================================================================
     //  THE MECHANISM METHODS - these DO the thing the moment you call them.
@@ -725,9 +828,30 @@ public class intakeOuttake {
         RobotLog.ii("intakeOuttake", "HIVE_AIM reset, turret=%s", turretName);
     }
 
+    /**
+     * Say once which alliance we are, then use the shorter calls below. An auto knows its own
+     * colour from its file name, so it should only have to say so once.
+     */
+    public void setAlliance(boolean blue) {
+        if (blue != blueAlliance) RobotLog.ii("intakeOuttake", "ALLIANCE %s", blue ? "blue" : "red");
+        blueAlliance = blue;
+    }
+
+    public boolean isBlue() { return blueAlliance; }
+
+    /** Aim at the alliance set by setAlliance(), with Pedro's heading. */
+    public void updateAim(boolean engaged, double headingDeg) {
+        updateAim(blueAlliance, engaged, headingDeg);
+    }
+
     /** Aim using the Control Hub gyro for the heading. See the section comment above. */
     public void updateAim(boolean blue, boolean engaged) {
         updateAim(blue, engaged, Double.NaN);
+    }
+
+    /** Move the aim by hand, degrees, left positive. Works with or without a tag in view. */
+    public void nudgeAim(double degrees) {
+        aim.nudge(degrees);
     }
 
     /**
@@ -1097,7 +1221,136 @@ public class intakeOuttake {
             intake2.setPower(0.0);
             shotDrivingIntake = false;
         }
+
+        updateIntake();
+        updateLight();
+        updateBattery();
     }
+
+    /**
+     * Run the launcher wheels BACKWARDS to clear a jammed ball - teleop's gamepad 2 left
+     * bumper. Call stopBalls() or updateShot() afterwards to stop them.
+     */
+    public void unjamLauncher() {
+        if (launcher == null || launcher2 == null) return;
+        launcher.setPower(-1.0);
+        launcher2.setPower(1.0);
+        sentWheel = -1;
+    }
+
+    // =====================================================================================
+    //  THE INTAKE, with the jam guard teleop has.
+    //
+    //  WHY THE GUARD EXISTS: collecting against a closed blocker, the balls stack up and the
+    //  intake motors stop turning while still being asked for full speed. They then pull
+    //  their whole stall current for nothing - on 12-05 that dragged the battery down to 8 V.
+    //  After INTAKE_STALL_SEC of being nearly stopped, the guard eases them back to a light
+    //  push that still holds the balls in place.
+    //
+    //  collect(true) is the guarded way to run the intake and needs updateShot() or
+    //  updateIntake() called every loop. intakeBalls() below is the blunt one-line version
+    //  that needs no loop - it is what our autos already use, and it is left exactly as it
+    //  was, with no guard.
+    // =====================================================================================
+
+    /** Collect balls at HiveShotTuning.COLLECT_SPEED, with the jam guard. */
+    public void collect(boolean on) {
+        collect(on, HiveShotTuning.COLLECT_SPEED);
+    }
+
+    /** Collect at a speed of your own in ticks per second. Negative spits balls back out. */
+    public void collect(boolean on, double speedTps) {
+        collectOn = on;
+        collectSpeed = speedTps;
+    }
+
+    /**
+     * The intake, once per loop. updateShot() already calls this; call it yourself only in an
+     * auto that uses collect() without the shooter.
+     *
+     * It does nothing at all while the shooter owns the intake, so a burst is never
+     * interrupted by a collect() left switched on.
+     */
+    public void updateIntake() {
+        if (shotDrivingIntake) {          // the shooter has it; keep out of the way
+            intakeEased = false;
+            intakeStallSince = Double.NaN;
+            return;
+        }
+        if (!collectOn || collectSpeed == 0) {
+            if (collectDrivingIntake) {
+                intake.setPower(0.0);
+                intake2.setPower(0.0);
+                collectDrivingIntake = false;
+            }
+            intakeEased = false;
+            intakeStallSince = Double.NaN;
+            return;
+        }
+
+        double now = aimClock.seconds();
+        boolean guard = HiveShotTuning.INTAKE_STALL_GUARD && collectSpeed > 0 && !blockerOpen();
+        if (!guard) {
+            intakeEased = false;
+            intakeStallSince = Double.NaN;
+        } else if (!intakeEased) {
+            if (Math.abs(intake.getVelocity()) < HiveShotTuning.INTAKE_STALL_FRAC * collectSpeed) {
+                if (Double.isNaN(intakeStallSince)) intakeStallSince = now;
+                else if (now - intakeStallSince > HiveShotTuning.INTAKE_STALL_SEC) {
+                    intakeEased = true;
+                    RobotLog.ii("intakeOuttake", "INTAKE eased off: stopped against the blocker");
+                }
+            } else {
+                intakeStallSince = Double.NaN;
+            }
+        }
+
+        if (intakeEased) {
+            intake.setPower(HiveShotTuning.INTAKE_HOLD_POWER);
+            intake2.setPower(HiveShotTuning.INTAKE_HOLD_POWER);
+        } else {
+            intake.setVelocity(collectSpeed);
+            intake2.setVelocity(collectSpeed);
+        }
+        collectDrivingIntake = true;
+    }
+
+    /** True while the jam guard has eased the intake off. */
+    public boolean intakeEased() { return intakeEased; }
+
+    // =====================================================================================
+    //  THE STATUS LIGHT - the same colours teleop shows, so the drive team can read an auto
+    //  from across the field:
+    //      BLUE = feeding balls    GREEN = ready    YELLOW = wheels spinning up    off = idle
+    //  Teleop also shows RED while a driver holds the blocker open by hand; an auto has no
+    //  such button, so that colour does not appear here.
+    // =====================================================================================
+    public void updateLight() {
+        if (rgbLight == null || lightTimer.seconds() <= 0.05) return;
+        lightTimer.reset();
+        double want = shot.feed() ? 0.611
+                : shot.ready() ? 0.500
+                : shot.wheelSpeed() > 0 ? 0.388 : 0.0;
+        if (want != sentLight) {
+            rgbLight.setPosition(want);
+            sentLight = want;
+        }
+    }
+
+    /** Battery voltage, read twice a second, with every new low logged. */
+    public void updateBattery() {
+        if (battery == null || batteryTimer.seconds() <= 0.5) return;
+        batteryTimer.reset();
+        batteryVolts = battery.getVoltage();
+        if (Double.isNaN(batteryLowest) || batteryVolts < batteryLowest) {
+            batteryLowest = batteryVolts;
+            RobotLog.ii("intakeOuttake", "BATTERY new low %.1f V (wheels %.0f, feeding %s)",
+                    batteryVolts, shot.wheelSpeed(), shot.feed());
+        }
+    }
+
+    public double batteryVolts()  { return batteryVolts; }
+    public double batteryLowest() { return batteryLowest; }
 
     // --- for telemetry. Put shotReason() on the Driver Station: when nothing comes out it
     // says exactly what it is waiting for. ---
@@ -1124,6 +1377,73 @@ public class intakeOuttake {
     public int shotTableRows()        { return shot.tableRows(); }
     /** True when the blocker is open (or there is no blocker to open). */
     public boolean blockerOpen()      { return shot.blockerOpen(); }
+
+    // =====================================================================================
+    //  ONE TELEMETRY CALL FOR ALL OF IT.
+    //
+    //  An auto that is aiming at nothing looks exactly like an auto that is aiming perfectly,
+    //  so put this on the Driver Station while testing and you can see which it is:
+    //
+    //      public void loop() {
+    //          ...
+    //          take.addTelemetry(telemetry);
+    //      }
+    // =====================================================================================
+    public void addTelemetry(Telemetry telemetry) {
+        telemetry.addData("missing hardware", missingDevices());
+        telemetry.addData("alliance", blueAlliance ? "BLUE hive" : "RED hive");
+
+        telemetry.addData("TURRET", turretServo == null ? "no turret servo configured"
+                : String.format("%s   pos %.4f%s", turretName, turretPosition(),
+                        aimAtTravelLimit() ? "   AT TRAVEL LIMIT" : ""));
+        telemetry.addData("aim", aimHasTarget()
+                ? String.format("hive at %.1f deg on the field, turret %.1f, %d of its tags in view",
+                        aimBearingDeg(), aimCommandDeg(), aimTagsSeen())
+                : "no hive seen yet - the turret is holding still");
+        telemetry.addData("hive in the picture", Double.isNaN(aimCenterTx()) ? "not in view"
+                : String.format("%.1f deg off centre%s", aimCenterTx(), aimLocked() ? "   LOCKED" : ""));
+        telemetry.addData("camera", "%d tags, frame %.0f ms old, cell %d",
+                tagsInView(), aimFrameAgeSec() * 1000.0, aimHiveFace());
+
+        telemetry.addData("SHOOTER", shotReason());
+        telemetry.addData("distance in", Double.isNaN(shotRangeIn()) ? "no hive tag - using the hand speed"
+                : String.format("%.1f", shotRangeIn()));
+        telemetry.addData("wheel speed wanted", "%.0f (%s)", shotWheelSpeed(),
+                shotSpeedFromTable() ? "shot table, " + shotTableRows() + " rows" : "hand speed");
+        if (launcher != null && launcher2 != null) {
+            telemetry.addData("wheel speed now", "%.0f / %.0f",
+                    Math.abs(launcher.getVelocity()), Math.abs(launcher2.getVelocity()));
+        }
+        telemetry.addData("blocker", blocker == null ? "not configured"
+                : blockerOpen() ? "OPEN" : "closed");
+        telemetry.addData("bursts paused", shotPauses());
+
+        telemetry.addData("garden", garden1 == null && garden2 == null ? "not configured"
+                : !gardenKnown() ? "not moved yet this run"
+                : gardenOpen() ? "deployed" : "stowed");
+        telemetry.addData("intake", intakeEased() ? "EASED OFF (stalled against the blocker)"
+                : shotFeeding() ? "feeding the shooter" : collectOn ? "collecting" : "off");
+        telemetry.addData("battery", Double.isNaN(batteryVolts) ? "not read yet"
+                : String.format("%.1f V now, lowest %.1f V", batteryVolts, batteryLowest));
+    }
+
+    /** Everything off and held. Safe to call at the end of an auto. */
+    public void stopEverything() {
+        collect(false);
+        stopBalls();
+        shot.reset();
+        shotDrivingIntake = false;
+        collectDrivingIntake = false;
+        sentWheel = 0;
+        if (blocker != null) {
+            blocker.setPosition(HiveShotTuning.BLOCKER_BLOCK_POS);
+            sentBlocker = HiveShotTuning.BLOCKER_BLOCK_POS;
+        }
+        if (rgbLight != null) {
+            rgbLight.setPosition(0.0);
+            sentLight = 0.0;
+        }
+    }
 
     /**
      * Run a one-shot Action right now, in this call. Safe for the wrappers above, which all
