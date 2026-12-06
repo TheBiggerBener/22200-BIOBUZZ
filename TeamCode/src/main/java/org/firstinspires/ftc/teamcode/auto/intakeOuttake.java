@@ -25,6 +25,7 @@ import org.firstinspires.ftc.teamcode.hiveaim.GyroGuard;
 import org.firstinspires.ftc.teamcode.hiveaim.HiveAim;
 import org.firstinspires.ftc.teamcode.hiveaim.HiveAimTuning;
 import org.firstinspires.ftc.teamcode.hiveaim.HiveFace;
+import org.firstinspires.ftc.teamcode.hiveaim.HiveShot;
 import org.firstinspires.ftc.teamcode.hiveaim.HiveShotTuning;
 
 import java.util.ArrayList;
@@ -102,9 +103,10 @@ public class intakeOuttake {
     // Intake power used by intakeBalls() and shootBalls(). ONE place to change it - the
     // intake has been overheating, and if you lower it, lower it here.
 
-    // TODO these are last season's launcher gains, for last season's launcher. Re-tune.
-    private static final double LAUNCHER_P = 430.0;
-    private static final double LAUNCHER_F = 14.8;
+    // Last season's launcher gains (P 430, F 14.8) used to live here and were written to the
+    // motors by revLauncher() below, which quietly undid the gains the constructor sets from
+    // HiveShotTuning. They are gone: there is one set of launcher gains now, in HiveShotTuning,
+    // tuned on 12-05 and live-editable in Panels alongside everything else.
 
     // --- required: the OpMode will not start without these ---
     public final DcMotorEx frontLeft, backLeft, frontRight, backRight;
@@ -121,6 +123,8 @@ public class intakeOuttake {
     public final Limelight3A limelight;
     public final DcMotorEx launcher;
     public final DcMotorEx launcher2;
+    /** The ball blocker, config name "trap". Null when the robot is not configured for it. */
+    public final Servo blocker;
 
     // --- the turret: "yaw" if the config has it, else "turret", the same two names and the
     // same order LlDrivemode looks them up in. Optional like the launcher: no turret servo
@@ -149,6 +153,15 @@ public class intakeOuttake {
     private double lastHiveTx = Double.NaN;
     private double sentTurretPosition = -1;
 
+    // --- the shooter. See the SHOOTER section near the bottom of this file. ---
+    private final HiveShot shot = new HiveShot();
+    private final ElapsedTime wheelResend = new ElapsedTime();
+    private double hiveRangeIn = Double.NaN;
+    private double sentWheel = -1;
+    private double sentBlocker = -1;
+    private double blockerOpenSince = Double.NaN;
+    private boolean shotDrivingIntake = false;
+
     public intakeOuttake(HardwareMap hardwareMap) {
         // --- drivetrain: names and directions match LlDrivemode.java ---
         // NOTE these assign the FIELDS. Writing "DcMotorEx frontLeft = hardwareMap.get(...)"
@@ -173,6 +186,20 @@ public class intakeOuttake {
         intake.setDirection(DcMotorEx.Direction.FORWARD);
         intake.setMode(DcMotorEx.RunMode.RUN_USING_ENCODER);
         intake.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
+
+        // intake2 had NO mode set here at all, which left it in RUN_WITHOUT_ENCODER. The
+        // shooter feed below asks for a SPEED (ticks per second), and setVelocity() needs
+        // the encoder, so the mode is set now - exactly as LlDrivemode sets it.
+        //
+        // ITS DIRECTION IS DELIBERATELY NOT TOUCHED, AND SOMEBODY NEEDS TO LOOK AT THAT.
+        // LlDrivemode sets intake2 to REVERSE and then drives both intakes with the SAME
+        // positive number. This class leaves intake2 FORWARD, and the autos also drive both
+        // with the same positive number. Those two cannot both be right on one robot: in one
+        // of them the second intake motor is turning the wrong way. Changing it here would
+        // be a motor-direction change to running autos, so it is flagged and left alone -
+        // ask a coach which way the rollers actually need to turn.
+        intake2.setMode(DcMotorEx.RunMode.RUN_USING_ENCODER);
+        intake2.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
 
         // --- IMU: how the Control Hub sits on the robot, from HiveAimTuning.
         //
@@ -219,6 +246,10 @@ public class intakeOuttake {
         launcher = track(hardwareMap.tryGet(DcMotorEx.class, "launcherMotor"), "launcherMotor");
         launcher2 = track(hardwareMap.tryGet(DcMotorEx.class, "launcherMotor2"), "launcherMotor2");
         limelight = track(hardwareMap.tryGet(Limelight3A.class, "limelight"), "limelight");
+        // The blocker that holds the balls back until the wheels are at speed. "trap" is the
+        // name LlDrivemode uses for it. Optional: no blocker configured and the shooter below
+        // simply never waits for one.
+        blocker = track(hardwareMap.tryGet(Servo.class, "trap"), "trap");
 
         if (launcher != null) {
             launcher.setDirection(DcMotorEx.Direction.FORWARD);
@@ -517,15 +548,20 @@ public class intakeOuttake {
         intake.setPower(1.0); intake2.setPower(1.0);
     }
 
-    /** Spin the launcher up to a velocity in TICKS PER SECOND. No-op without a launcher. */
+    /**
+     * Spin the launcher up to a velocity in TICKS PER SECOND. No-op without a launcher.
+     *
+     * One fixed speed, so it only lands where it was measured. updateShot() takes the speed
+     * from the distance instead - prefer that for anything that moves before it shoots.
+     */
     public void revLauncher(double velocity) {
         if (launcher == null) return; // no launcher on the robot yet
-        launcher.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER,
-                new PIDFCoefficients(LAUNCHER_P, 0.0, 0.0, LAUNCHER_F));
+        PIDFCoefficients gains = new PIDFCoefficients(HiveShotTuning.LAUNCHER_P,
+                HiveShotTuning.LAUNCHER_I, 0, HiveShotTuning.LAUNCHER_F);
+        launcher.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, gains);
         launcher.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
         launcher.setVelocity(velocity);
-        launcher2.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER,
-                new PIDFCoefficients(LAUNCHER_P, 0.0, 0.0, LAUNCHER_F));
+        launcher2.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, gains);
         launcher2.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
         launcher2.setVelocity(velocity);
     }
@@ -683,6 +719,7 @@ public class intakeOuttake {
         hiveAgeSec = 0;
         lastHiveTx = Double.NaN;
         sentTurretPosition = -1;
+        hiveRangeIn = Double.NaN;
         aimClock.reset();
         if (turretServo != null) turretServo.setPosition(0.5);
         RobotLog.ii("intakeOuttake", "HIVE_AIM reset, turret=%s", turretName);
@@ -770,6 +807,27 @@ public class intakeOuttake {
 
         if (!Double.isNaN(aim.centerTx())) lastHiveTx = aim.centerTx();
 
+        // --- how far away the hive is, from how high its tags sit in the picture ---
+        // Same trigonometry teleop uses, on the same numbers in HiveShotTuning:
+        //     distance = (tag height - camera height) / tan(camera tilt + the tag's up angle)
+        // Averaged over whichever of this cell's tags are in view. NaN whenever it cannot
+        // answer, which is what tells the shooter to fall back to a hand-picked speed.
+        double tySum = 0;
+        int tyCount = 0;
+        for (int i = 0; i < hiveCount; i++) {
+            for (int tag : hiveTags) {
+                if (hiveIds[i] == tag) { tySum += hiveTys[i]; tyCount++; break; }
+            }
+        }
+        hiveRangeIn = Double.NaN;
+        if (tyCount > 0 && HiveShotTuning.CAMERA_HEIGHT_IN > 0) {
+            double up = HiveShotTuning.CAMERA_PITCH_DEG + tySum / tyCount;
+            if (up > 0.5) {
+                hiveRangeIn = (HiveShotTuning.TAG_HEIGHT_IN - HiveShotTuning.CAMERA_HEIGHT_IN)
+                        / Math.tan(Math.toRadians(up));
+            }
+        }
+
         if (turretServo != null) {
             double aimPosition = aim.servoPosition();
             // Only send a changed command: each one costs milliseconds on the bus, and a
@@ -798,7 +856,7 @@ public class intakeOuttake {
      * than a fixed number of degrees.
      */
     public boolean aimLocked() {
-        return aimLocked(HiveShotTuning.aimTolDeg(cellDist()));
+        return aimLocked(HiveShotTuning.aimTolDeg(shot.rangeIn()));
     }
 
     // --- for telemetry. Put these on the Driver Station while testing: an auto that is
@@ -873,6 +931,199 @@ public class intakeOuttake {
     public Action aimAtHiveAction(boolean blue, double tolDeg, double timeoutSec) {
         return new aimAtHive(blue, tolDeg, timeoutSec);
     }
+
+    // =====================================================================================
+    //  THE SHOOTER - wheel speed from the distance to the hive.
+    //
+    //  Ported from LlDrivemode, and again the thinking is NOT copied: HiveShot is the very
+    //  same class teleop runs, with its numbers in HiveShotTuning. Measure a shot table once
+    //  and teleop and every auto shoot the same.
+    //
+    //  WHAT IT REPLACES. Our autos say take.launcher.setVelocity(1060) - one speed, picked at
+    //  one distance. Drive to a different spot and the ball goes long or short. HiveShot looks
+    //  the distance up in the SHOT TABLE (HiveShotTuning.SHOT_TABLE, "inches:ticks per second")
+    //  and interpolates between the measured rows, so the speed follows the distance.
+    //
+    //  IT ALSO DECIDES WHEN TO FEED, which is the part that makes a burst land together:
+    //  nothing goes up until both wheels are AT speed and steady, and every ball slows them,
+    //  so when they sag it pauses the feed and carries on once they recover.
+    //
+    //  HOW TO USE IT - two calls per loop, aim then shoot:
+    //
+    //      public void loop() {
+    //          follower.update();
+    //          take.updateAim(true, true, Math.toDegrees(follower.pose().heading()));
+    //          take.updateShot(revving, firing);
+    //          statePathUpdate();
+    //      }
+    //
+    //  and in the state machine, just ask for both and let it hold the shot back itself:
+    //
+    //      case SHOOT:
+    //          revving = true;
+    //          firing  = true;            // HiveShot will not feed until it is ready
+    //          if (pathTimer.seconds() > 4.0) setPathState(PathState.PARK);
+    //          break;
+    //
+    //  THE SHOT TABLE IS NOT MEASURED YET. The values in HiveShotTuning.SHOT_TABLE say so in
+    //  their own comment - they are placeholders. Until somebody measures real ones, an auto
+    //  using this shoots at interpolated guesses. Either measure the table (the "Hive Aim"
+    //  OpMode logs a SHOT_POINT on gamepad 2 X) or set USE_TABLE false and pass the speed the
+    //  auto already trusts: updateShot(rev, fire, 1060).
+    //
+    //  WHAT IT WRITES: the two launcher motors, the blocker servo, and the intake WHILE IT IS
+    //  FEEDING. It lets go of the intake as soon as it stops feeding, so intakeBalls() and
+    //  stopBalls() keep working the rest of the time and nothing fights over the motors.
+    //
+    //  THE BLOCKER IS DRIVEN DIFFERENTLY HERE THAN IN TELEOP. Our drivers asked for the
+    //  blocker to move only while they hold B (HiveShotTuning.BLOCKER_B_ONLY), so in teleop
+    //  the shooter loop does not touch it. An auto has no B button, so here the shooter loop
+    //  always drives it - and because BLOCKER_B_ONLY also makes HiveShot skip its own wait for
+    //  the blocker to physically open, the feed is held back below for BLOCKER_OPEN_SEC after
+    //  the blocker is told to open. Without that an auto feeds into a closed blocker.
+    // =====================================================================================
+
+    /** Forget the shooter's state and hold the balls. Call from the auto's start(). */
+    public void resetShot() {
+        shot.reset();
+        sentWheel = -1;
+        sentBlocker = -1;
+        blockerOpenSince = Double.NaN;
+        shotDrivingIntake = false;
+        if (launcher != null && launcher2 != null) {
+            launcher.setPower(0.0);
+            launcher2.setPower(0.0);
+        }
+        if (blocker != null) {
+            blocker.setPosition(HiveShotTuning.BLOCKER_BLOCK_POS);
+            sentBlocker = HiveShotTuning.BLOCKER_BLOCK_POS;
+        }
+        RobotLog.ii("intakeOuttake", "SHOT reset, blocker=%s", blocker == null ? "none" : "closed");
+    }
+
+    /** Aim and shoot in one call, for a state machine that wants both. */
+    public void updateAimAndShot(boolean blue, boolean aimNow, double headingDeg,
+                                 boolean rev, boolean fire) {
+        updateAim(blue, aimNow, headingDeg);
+        updateShot(rev, fire);
+    }
+
+    /** The shooter, once per loop, falling back to HiveShotTuning.MANUAL_SPEED. */
+    public void updateShot(boolean rev, boolean fire) {
+        updateShot(rev, fire, HiveShotTuning.MANUAL_SPEED);
+    }
+
+    /**
+     * The shooter, once per loop. Call it EVERY loop, including with rev and fire false -
+     * that is what spins the wheels down and closes the blocker again.
+     *
+     * @param rev         spin the wheels up to the speed for the distance
+     * @param fire        feed balls - held back until the wheels are at speed and, unless
+     *                    HiveShotTuning.REQUIRE_AIM is false, the turret is on the hive
+     * @param manualSpeed wheel speed to use when the distance is not known (no hive tag in
+     *                    view, or the shot table turned off)
+     */
+    public void updateShot(boolean rev, boolean fire, double manualSpeed) {
+        double now = aimClock.seconds();
+        boolean haveLauncher = launcher != null && launcher2 != null;
+        rev = rev && haveLauncher;
+        fire = fire && rev;
+
+        double wheelA = 0, wheelB = 0;
+        if (rev) {
+            wheelA = launcher.getVelocity();
+            wheelB = launcher2.getVelocity();
+        }
+
+        // Is the turret on the hive? Teleop is lenient here, because when its drivers switch
+        // aiming off they are aiming by eye and the shot must not be blocked. An auto has no
+        // eyes, so this is strict: no lock, no feed. The way to fire regardless is the knob
+        // that already exists, HiveShotTuning.REQUIRE_AIM = false.
+        // No turret servo configured at all counts as OK - nothing can aim, so nothing should
+        // be waiting for an aim.
+        boolean aimOk = turretServo == null
+                || aimLocked(HiveShotTuning.aimTolDeg(shot.rangeIn()));
+
+        shot.update(now, hiveRangeIn, aimOk, wheelA, wheelB, rev, fire, manualSpeed);
+
+        // ---- the wheels ----
+        double wheel = shot.wheelSpeed();
+        if (haveLauncher) {
+            if (wheel > 0) {
+                // Sent on a change, and again a few times a second while spinning.
+                if (Math.abs(wheel - sentWheel) > 2.0 || wheelResend.seconds() > 0.3) {
+                    wheelResend.reset();
+                    launcher.setVelocity(wheel);
+                    launcher2.setVelocity(-wheel);
+                    sentWheel = wheel;
+                }
+            } else if (sentWheel != 0) {
+                launcher.setPower(0.0);
+                launcher2.setPower(0.0);
+                sentWheel = 0;
+            }
+        }
+
+        // ---- the blocker ----
+        boolean wantOpen = shot.blockerOpen();
+        double blockerPos = wantOpen ? HiveShotTuning.BLOCKER_OPEN_POS
+                : HiveShotTuning.BLOCKER_BLOCK_POS;
+        if (blocker != null && Math.abs(blockerPos - sentBlocker) > 0.001) {
+            blocker.setPosition(blockerPos);
+            sentBlocker = blockerPos;
+        }
+        if (!wantOpen) blockerOpenSince = Double.NaN;
+        else if (Double.isNaN(blockerOpenSince)) blockerOpenSince = now;
+
+        // A servo takes a moment to actually move. No blocker on the robot = nothing to wait for.
+        boolean blockerReady = blocker == null
+                || (!Double.isNaN(blockerOpenSince)
+                    && now - blockerOpenSince >= HiveShotTuning.BLOCKER_OPEN_SEC);
+
+        // ---- the feed. Only touched while the shooter owns it, so an auto that called
+        // intakeBalls() keeps its intake running the rest of the time. ----
+        if (shot.feed() && blockerReady) {
+            intake.setVelocity(HiveShotTuning.FEED_SPEED);
+            intake2.setVelocity(HiveShotTuning.FEED_SPEED);
+            shotDrivingIntake = true;
+        } else if (shot.blockerOpen()) {
+            // Mid-burst with the wheels recovering: hold the balls where they are.
+            intake.setPower(0.0);
+            intake2.setPower(0.0);
+            shotDrivingIntake = true;
+        } else if (shotDrivingIntake) {
+            // The burst is over - stop once, then hand the intake back.
+            intake.setPower(0.0);
+            intake2.setPower(0.0);
+            shotDrivingIntake = false;
+        }
+    }
+
+    // --- for telemetry. Put shotReason() on the Driver Station: when nothing comes out it
+    // says exactly what it is waiting for. ---
+
+    /** Inches to the hive from the camera, or NaN when it cannot tell. */
+    public double hiveRangeIn()       { return hiveRangeIn; }
+    /** The distance the shooter is actually using - smoothed, and held briefly through gaps. */
+    public double shotRangeIn()       { return shot.rangeIn(); }
+    /** The wheel speed it wants, ticks per second. 0 = wheels off. */
+    public double shotWheelSpeed()    { return shot.wheelSpeed(); }
+    /** True when that speed came from the shot table rather than the hand-picked speed. */
+    public boolean shotSpeedFromTable() { return shot.speedFromTable(); }
+    /** IDLE, REV, READY, OPENING, FEEDING or RECOVER. */
+    public HiveShot.State shotState() { return shot.state(); }
+    /** Plain words: what it is doing, or what it is waiting for. */
+    public String shotReason()        { return shot.reason(); }
+    /** Wheels at speed and the turret on the hive - a ball will go where it is pointed. */
+    public boolean shotReady()        { return shot.ready(); }
+    /** True while balls are actually being pushed into the wheels. */
+    public boolean shotFeeding()      { return shot.feed(); }
+    /** How many times a burst was paused for the wheels to recover. */
+    public int shotPauses()           { return shot.pauses(); }
+    /** How many rows the shot table parsed to. 0 = the table text is unusable. */
+    public int shotTableRows()        { return shot.tableRows(); }
+    /** True when the blocker is open (or there is no blocker to open). */
+    public boolean blockerOpen()      { return shot.blockerOpen(); }
 
     /**
      * Run a one-shot Action right now, in this call. Safe for the wrappers above, which all
