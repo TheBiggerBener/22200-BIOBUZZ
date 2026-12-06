@@ -55,9 +55,9 @@ public class HiveShotTuning {
     // FAST RECOVERY: our own speed-control numbers for the shooter motors, so the wheels come
     // straight back to speed after a ball instead of overshooting. gamepad 2 START switches it.
     public static boolean FAST_RECOVERY    = true;
-    public static double LAUNCHER_P        = 60;
+    public static double LAUNCHER_P        = 271.78;
     public static double LAUNCHER_I        = 0.5;     // small: only mops up the last few ticks of error
-    public static double LAUNCHER_F        = 18.5;    // power per unit of speed. 12-05: at 12.66 the wheels sat at 720 when asked for 780
+    public static double LAUNCHER_F        = 10;    // power per unit of speed. 12-05: at 12.66 the wheels sat at 720 when asked for 780
 
     // Drivers asked (12-05): ONLY gamepad 2 B moves the blocker. The trigger just runs the intake
     // (still held back until the wheels are at speed). false = the shooter loop opens it when firing.

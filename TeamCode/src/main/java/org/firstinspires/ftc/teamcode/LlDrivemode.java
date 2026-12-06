@@ -88,8 +88,8 @@ public class LlDrivemode extends LinearOpMode {
     double oldTime = 0;
     double trapPos = 0.4;
     protected boolean alliance = true;   // true = red. Set by TELEOP RED / TELEOP BLUE.
-    public double highVelocity = 1500.0;
-    public double lowVelocity = 900.0;
+    public double highVelocity = 1200.0;
+    public double lowVelocity = 800.0;
     double curTargetVelocity = highVelocity;
     double F = 0.0;
     double P = 0.0;
@@ -144,8 +144,8 @@ public class LlDrivemode extends LinearOpMode {
         DcMotorEx intake2 = hardwareMap.tryGet(DcMotorEx.class, "intake2");
         Servo garden1 = hardwareMap.tryGet(Servo.class, "garden");
         Servo garden2 = hardwareMap.tryGet(Servo.class, "garden2");
-        if (garden1 != null) { garden1.setPosition(0.2); }
-        if (garden2 != null) { garden2.setPosition(0.8); }
+        if (garden1 != null) { garden1.setPosition(0.75); }
+        if (garden2 != null) { garden2.setPosition(0.25); }
         if (trap != null) { trap.setPosition(0.27); }
         Servo trap = hardwareMap.tryGet(Servo.class, "trap");
         // NO LAUNCHER ON THE ROBOT RIGHT NOW (Oct 2026). tryGet leaves this null instead
@@ -363,6 +363,9 @@ public class LlDrivemode extends LinearOpMode {
             double frequency = 1 / loopTime;
             oldTime = newTime;
 
+
+
+
            /*
            gets the current Position (x & y in mm, and heading in degrees) of the robot, and prints it.
             */
@@ -379,13 +382,14 @@ public class LlDrivemode extends LinearOpMode {
 
             // Hand speeds, used only when the camera cannot see the hive (no distance).
             // They sit on the measured shot table: about 2 ft, 3.5 ft and 5 ft from the hive.
-            if (gamepad2.dpad_left) {
+            /*if (gamepad2.dpad_left) {
                 launcher_velocity = 1090.0;
             } else if (gamepad2.dpad_right) {
                 launcher_velocity = 920.0;
             } else if (gamepad2.dpad_down) {
                 launcher_velocity = 800.0;
             }
+            */
             // (the launcher itself is driven by the SHOOTER LOOP further down)
 
             double speedMultiplier = 1.0;
@@ -447,38 +451,40 @@ public class LlDrivemode extends LinearOpMode {
             }
 
             if (gamepad1.dpad_right) {
-                F += stepSizes[stepIndex];
+                HiveShotTuning.LAUNCHER_F += stepSizes[stepIndex];
             }
             if (gamepad1.dpad_left) {
-                F -= stepSizes[stepIndex];
+                HiveShotTuning.LAUNCHER_F -= stepSizes[stepIndex];
             }
 
             if (gamepad1.dpad_up) {
-                P += stepSizes[stepIndex];
+                HiveShotTuning.LAUNCHER_P += stepSizes[stepIndex];
             }
 
             if (gamepad1.dpad_down) {
-                P -= stepSizes[stepIndex];
+                HiveShotTuning.LAUNCHER_P -= stepSizes[stepIndex];
             }
 
-            /*if (launcher != null) {
-                PIDFCoefficients pidfCoefficients = new PIDFCoefficients(175.0, 0, 0, 12.663387);
+            if (launcher != null) {
+                PIDFCoefficients pidfCoefficients = new PIDFCoefficients(HiveShotTuning.LAUNCHER_P,
+                        HiveShotTuning.LAUNCHER_I, 0, HiveShotTuning.LAUNCHER_F);
                 launcher.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, pidfCoefficients);
+                launcher2.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, pidfCoefficients);
             }
-            */
+
 
 
             // NaN rather than 0.0 while there is no launcher, so the readout says so plainly
             // instead of looking like a launcher that is spun down.
             double curVelocity = launcher != null ? launcher2.getVelocity() : Double.NaN;
-            double error = curTargetVelocity - curVelocity;
+            double error = Math.abs(curTargetVelocity - curVelocity);
 
             telemetry.addData("Target Velocity PIDF", curTargetVelocity);
-            telemetry.addData("Current Velocity PIDF", curVelocity);
+            telemetry.addData("Current Velocity PIDF", Math.abs(curVelocity));
             telemetry.addData("Error PIDF", error);
             telemetry.addLine("-------------");
-            telemetry.addData("Tuning P PIDF", P);
-            telemetry.addData("Tuning F PIDF", F);
+            telemetry.addData("Tuning P PIDF", HiveShotTuning.LAUNCHER_P);
+            telemetry.addData("Tuning F PIDF", HiveShotTuning.LAUNCHER_F);
             telemetry.addData("Step Size PIDF", stepSizes[stepIndex]);
             telemetry.addLine("--------------");
 
@@ -554,12 +560,14 @@ public class LlDrivemode extends LinearOpMode {
 
             // (the blocker is driven by the SHOOTER LOOP further down)
             if (garden1 != null && garden2 != null) {
-                if (gamepad2.xWasPressed() && garden1.getPosition() == 1.0) {
-                    garden1.setPosition(0.8);
-                    garden2.setPosition(0.4);
-                } else if (gamepad2.xWasPressed() && garden1.getPosition() == 0.4) {
-                    garden1.setPosition(0.4);
-                    garden2.setPosition(0.8);
+                if (gamepad2.xWasPressed()) {
+                    if (garden1.getPosition() < 0.5) {
+                        garden2.setPosition(0.25);
+                        garden1.setPosition(0.75);
+                    } else {
+                        garden2.setPosition(1.0);
+                        garden1.setPosition(0.0);
+                    }
                 }
             }
 
@@ -756,6 +764,7 @@ public class LlDrivemode extends LinearOpMode {
                     sentWheel = 0;
                 }
             }
+
             boolean blockerOpen = handBlocker || (shot.blockerOpen() && !HiveShotTuning.BLOCKER_B_ONLY);
             double blockerPos = blockerOpen ? HiveShotTuning.BLOCKER_OPEN_POS : HiveShotTuning.BLOCKER_BLOCK_POS;
             if (trap != null && Math.abs(blockerPos - sentBlocker) > 0.001) {
