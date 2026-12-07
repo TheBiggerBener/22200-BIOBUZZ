@@ -1,4 +1,4 @@
-package org.firstinspires.ftc.teamcode.auto;
+package org.firstinspires.ftc.teamcode.pedro;
 
 import com.pedropathing.follower.Follower;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
@@ -8,6 +8,9 @@ import com.pedropathing.api.PoseFactory;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
+
+import org.firstinspires.ftc.teamcode.auto.Constants;
+import org.firstinspires.ftc.teamcode.hiveaim.HiveShotTuning;
 
 @Autonomous(name="bluePreGRABGardenPark", group="auto")
 public class bluePreGRABGardenPark extends OpMode {
@@ -25,11 +28,26 @@ public class bluePreGRABGardenPark extends OpMode {
     }
 
     private PathState pathState;
+    private static final double AIM_GIVE_UP_SEC = 2.0;
+    // Wheel speed for the preload when the camera cannot measure the distance. With a hive
+    // tag in view HiveShotTuning.SHOT_TABLE decides instead and this is unused.
+    //
+    // THIS IS NOT THE 1500 THIS FILE USED TO SEND. That 1500 was paired with launcher2
+    // spinning the OTHER WAY (this file set both launchers to +1500; teleop sends +speed and
+    // -speed). The shooter now does it teleop's way, so the old number no longer means the
+    // same thing. Teleop's own hand speeds are 800-1090, so this starts from teleop's tuned
+    // value - IT STILL HAS TO BE CHECKED ON THE ROBOT.
+    private static final double PRELOAD_SPEED = HiveShotTuning.MANUAL_SPEED;
 
+    // Set by the state machine, acted on in loop(). The shooter has to be called EVERY loop,
+    // including with rev false - that is what spins the wheels down again.
+    private boolean revving = false;
+    private boolean firing = false;
+    private boolean requireAim = true;
     private final PoseFactory poseFactory = PoseFactory.degrees();
 
     private final Pose start = poseFactory.of(85, 133, 90);
-    private final Pose point1 = poseFactory.of(134, 133, 90);
+    private final Pose point1 = poseFactory.of(134, 133, 180);
     private final Pose point2Start = poseFactory.of(134, 133, 90);
 
     private final Pose point2 = poseFactory.of(103.8739, 133, 0);
@@ -45,19 +63,22 @@ public class bluePreGRABGardenPark extends OpMode {
     public void statePathUpdate() {
         switch (pathState) {
             case SHOOT_PRELOAD:
-                if (!follower.isBusy()) {
-                    take.launcher.setVelocity(1580.0);
-                    take.intakeBalls();
-                    // take.turnToTag(true, true);
-                    if (pathTimer.seconds() > 3.0) {
-                        setPathState(PathState.PICK_GARDEN);
-                    }
+                revving = true;
+                firing = true;
+                take.revLauncher(900.0);
+                take.intakeBalls();
+
+                if (pathTimer.seconds() > 4.0) {
+                    revving = false;
+                    firing = false;
+                    requireAim = true;
+                    setPathState(PathState.PICK_GARDEN);
                 }
                 break;
             case PICK_GARDEN:
                 // Wait for path to complete, then shoot
                 if (!follower.isBusy() && pathTimer.seconds() > 0.5) {
-                    take.launcher.setVelocity(0.0);
+                    take.revLauncher(0.0);
                     take.intakeBalls();
                     follower.follow(Path1);
                     setPathState(PathState.BACK_UP);
@@ -87,8 +108,10 @@ public class bluePreGRABGardenPark extends OpMode {
     }
 
     public void setPathState(PathState newState) { // nice helper function
-        pathState = newState;
-        pathTimer.reset();
+        opModeTimer.reset();
+        take.resetAim();          // turret to the middle, no remembered aim
+        take.resetShot();         // wheels off, blocker holding the balls
+        setPathState(pathState);
     }
 
     public void init() {
@@ -105,14 +128,26 @@ public class bluePreGRABGardenPark extends OpMode {
     }
 
     public void start() {
-        opModeTimer.reset();
-        setPathState(pathState);
+
+        statePathUpdate();
+        take.updateShot(revving, firing, PRELOAD_SPEED, requireAim);
+
+        take.addTelemetry(telemetry);
+        telemetry.addData("shooting", "rev %s  fire %s  aim required %s",
+                revving, firing, requireAim);
+        telemetry.addData("path state", pathState.toString());
+        telemetry.addData("x", follower.pose().x());
+        telemetry.addData("y", follower.pose().y());
+        telemetry.addData("heading", follower.pose().heading());
+        telemetry.addData("path time in seconds", pathTimer.seconds());
 
     }
 
     public void loop() {
         follower.update();
         statePathUpdate();
+        take.updateShot(revving, firing, PRELOAD_SPEED, requireAim);
+        take.updateAim(true, Math.toDegrees(follower.pose().heading()));
 
         telemetry.addData("path state", pathState.toString());
         telemetry.addData("x", follower.pose().x());

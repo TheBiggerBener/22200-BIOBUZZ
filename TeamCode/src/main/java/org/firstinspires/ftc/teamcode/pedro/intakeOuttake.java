@@ -1,4 +1,4 @@
-package org.firstinspires.ftc.teamcode.auto;
+package org.firstinspires.ftc.teamcode.pedro;
 
 import androidx.annotation.NonNull;
 
@@ -23,6 +23,7 @@ import com.qualcomm.robotcore.util.RobotLog;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
+import org.firstinspires.ftc.teamcode.auto.TagDistance;
 import org.firstinspires.ftc.teamcode.hiveaim.GyroGuard;
 import org.firstinspires.ftc.teamcode.hiveaim.HiveAim;
 import org.firstinspires.ftc.teamcode.hiveaim.HiveAimTuning;
@@ -170,7 +171,7 @@ public class intakeOuttake {
 
     // --- the intake, the light, the battery ---
     private boolean collectOn = false;
-    private double collectSpeed = 0;
+    private double collectSpeed = 1.0;
     private boolean collectDrivingIntake = false;
     private boolean intakeEased = false;
     private double intakeStallSince = Double.NaN;
@@ -572,9 +573,9 @@ public class intakeOuttake {
     //   setGarden(position)        both servos to the same place (gTurret and the lab's way)
 
     /** LlDrivemode's stowed pair. */
-    public static final double GARDEN1_STOWED = 0.75, GARDEN2_STOWED = 0.25;
+    public static final double GARDEN1_STOWED = 0.7, GARDEN2_STOWED = 0.3;
     /** LlDrivemode's deployed pair. */
-    public static final double GARDEN1_DEPLOYED = 0.0, GARDEN2_DEPLOYED = 1.0;
+    public static final double GARDEN1_DEPLOYED = 0.1, GARDEN2_DEPLOYED = 0.9;
     /** The two positions gTurret and the lab controller toggle between (both servos together). */
     public static final double GARDEN_POSITION_ONE = 1.0;
     public static final double GARDEN_POSITION_FOUR_TENTHS = 0.4;
@@ -588,9 +589,8 @@ public class intakeOuttake {
      * ready to move them.
      */
     public void setGardenOpen(boolean open) {
-        if (garden1 != null) garden1.setPosition(open ? GARDEN1_DEPLOYED : GARDEN1_STOWED);
-        if (garden2 != null) garden2.setPosition(open ? GARDEN2_DEPLOYED : GARDEN2_STOWED);
-        gardenDeployed = open;
+        garden2.setPosition(0.2);
+        garden1.setPosition(0.8);
     }
 
     /** True when the garden has been sent to its deployed pair. False until it has. */
@@ -621,6 +621,8 @@ public class intakeOuttake {
 
         @Override
         public boolean run(@NonNull TelemetryPacket packet) {
+            garden2.setPosition(0.2);
+            garden1.setPosition(0.8);
             setGardenOpen(open);
             return false;
         }
@@ -675,7 +677,7 @@ public class intakeOuttake {
         launcher.setVelocity(velocity);
         launcher2.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, gains);
         launcher2.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
-        launcher2.setVelocity(velocity);
+        launcher2.setVelocity(-velocity);
     }
 
     /** Move both garden servos. No-op for whichever of them is not configured. */

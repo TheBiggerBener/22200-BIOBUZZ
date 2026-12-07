@@ -1,4 +1,4 @@
-package org.firstinspires.ftc.teamcode.auto;
+package org.firstinspires.ftc.teamcode.pedro;
 
 import com.pedropathing.follower.Follower;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
@@ -8,6 +8,9 @@ import com.pedropathing.api.PoseFactory;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
+
+import org.firstinspires.ftc.teamcode.auto.Constants;
+import org.firstinspires.ftc.teamcode.hiveaim.HiveShotTuning;
 
 @Autonomous(name = "bluePreGardenFlowerPark", group = "auto")
 public class bluePreGardenFlowerPark extends OpMode {
@@ -31,8 +34,23 @@ public class bluePreGardenFlowerPark extends OpMode {
     private PathState pathState;
 
     private final PoseFactory poseFactory = PoseFactory.degrees();
-
     private final Pose start = poseFactory.of(85, 133, 0);
+    private static final double AIM_GIVE_UP_SEC = 2.0;
+    // Wheel speed for the preload when the camera cannot measure the distance. With a hive
+    // tag in view HiveShotTuning.SHOT_TABLE decides instead and this is unused.
+    //
+    // THIS IS NOT THE 1500 THIS FILE USED TO SEND. That 1500 was paired with launcher2
+    // spinning the OTHER WAY (this file set both launchers to +1500; teleop sends +speed and
+    // -speed). The shooter now does it teleop's way, so the old number no longer means the
+    // same thing. Teleop's own hand speeds are 800-1090, so this starts from teleop's tuned
+    // value - IT STILL HAS TO BE CHECKED ON THE ROBOT.
+    private static final double PRELOAD_SPEED = HiveShotTuning.MANUAL_SPEED;
+
+    // Set by the state machine, acted on in loop(). The shooter has to be called EVERY loop,
+    // including with rev false - that is what spins the wheels down again.
+    private boolean revving = false;
+    private boolean firing = false;
+    private boolean requireAim = true;
     private final Pose point1 = poseFactory.of(134, 133, 0);
     private final Pose point2Start = poseFactory.of(134, 133, -90);
     private final Pose point2 = poseFactory.of(99.0702, 21.0769, -90);
@@ -51,13 +69,15 @@ public class bluePreGardenFlowerPark extends OpMode {
     public void statePathUpdate() {
         switch (pathState) {
             case SHOOT_PRELOAD:
-                if (!follower.isBusy()) {
-                    take.launcher.setVelocity(1580.0);
-                    take.intakeBalls();
-                    // take.turnToTag(true, true);
-                    if (pathTimer.seconds() > 3.0) {
-                        setPathState(PathState.PICK_GARDEN);
-                    }
+                revving = true;
+                firing = true;
+                requireAim = pathTimer.seconds() < AIM_GIVE_UP_SEC;
+
+                if (pathTimer.seconds() > 4.0) {
+                    revving = false;
+                    firing = false;
+                    requireAim = true;
+                    setPathState(PathState.PARK);
                 }
                 break;
             case PICK_GARDEN:
@@ -78,17 +98,10 @@ public class bluePreGardenFlowerPark extends OpMode {
                 }
                 break;
             case SHOOT_GARDEN:
-                if (!follower.isBusy()) {
-                    take.launcher.setVelocity(1580.0);
-                    // take.turnToTag(true, true);
-                    take.intakeBalls();
-                    if (pathTimer.seconds() > 4.0) {
-                        take.launcher.setVelocity(0.0);
-
-                        setPathState(PathState.PICK_FLOWER);
-                    }
-                }
-                break;
+                opModeTimer.reset();
+                take.resetAim();          // turret to the middle, no remembered aim
+                take.resetShot();         // wheels off, blocker holding the balls
+                setPathState(pathState);
             case PICK_FLOWER:
                 if (!follower.isBusy() && pathTimer.seconds() > 0.75) {
                     take.intakeBalls();

@@ -1,34 +1,41 @@
-package org.firstinspires.ftc.teamcode.auto;
+/*
+THIS FILE IS FOR PARKING ON THE RED BOX
+ */
+
+package org.firstinspires.ftc.teamcode.pedro;
+
+import static com.pedropathing.api.Paths.line;
+import com.pedropathing.api.PoseFactory;
 
 import com.pedropathing.follower.Follower;
-import com.qualcomm.robotcore.eventloop.opmode.OpMode;
-import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
-import com.pedropathing.api.Paths;
-import com.pedropathing.api.PoseFactory;
-import com.qualcomm.robotcore.util.ElapsedTime;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
+import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.OpMode;
+import com.qualcomm.robotcore.util.ElapsedTime;
 
-@Autonomous(name="bluePark_HiveSide", group="auto")
-public class bluePark_HiveSide extends OpMode {
-    private ElapsedTime pathTimer, opModeTimer;
+import org.firstinspires.ftc.teamcode.pedro.Constants;
+
+@Autonomous(name="redPark_BoxSide", group="auto")
+public class redPark_BoxSide extends OpMode {
+    private ElapsedTime pathTimer, opModeTimer; // 2. Change timer type to ElapsedTime
     private Follower follower;
+    private final PoseFactory poseFactory = PoseFactory.degrees();
     private intakeOuttake take;
     private Path Path1;
 
     public enum PathState {
         PARK,
-        COMPLETED
+        COMPLETED,
     }
 
-    private final PoseFactory poseFactory = PoseFactory.degrees();
     private PathState pathState;
 
-    private final Pose start = poseFactory.of(89, 133, 0);
-    private final Pose point1 = poseFactory.of(136.8273, 50.6199, 90);
+    private final Pose start = poseFactory.of(9.634, 76.5048, 90);
+    private final Pose point1 = poseFactory.of(9.634, 94.5048, 90);
 
     public void buildPaths() {
-        Path1 = Paths.line(start, point1).linear(start, point1);
+        Path1 = line(start, point1).linear(start, point1);
     }
 
     public void statePathUpdate() {
@@ -56,29 +63,26 @@ public class bluePark_HiveSide extends OpMode {
         pathState = PathState.PARK;
         pathTimer = new ElapsedTime();
         opModeTimer = new ElapsedTime();
-        follower = Constants.createFollower(hardwareMap); // TODO IN Constants.java
-        // TODO add any init (limelight, flywheel, mechanisms)
+        follower = Constants.create(hardwareMap);
 
-        take = new intakeOuttake(hardwareMap);
+        // take = new intakeOuttake(hardwareMap);
 
         buildPaths();
         follower.setPose(start);
     }
 
-    public void start() {
+    public void runOpMode() {
         opModeTimer.reset();
         setPathState(pathState);
-
     }
 
     public void loop() {
         follower.update();
         statePathUpdate();
 
-        telemetry.addData("path state", pathState.toString());
-        telemetry.addData("x", follower.pose().x());
-        telemetry.addData("y", follower.pose().y());
-        telemetry.addData("heading", follower.pose().heading());
+        // telemetry
+        telemetry.addData("Path State: ", pathState.toString());
         telemetry.addData("path time in seconds", pathTimer.seconds());
+
     }
 }

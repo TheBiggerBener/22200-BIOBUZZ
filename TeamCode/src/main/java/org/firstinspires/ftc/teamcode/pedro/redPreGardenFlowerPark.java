@@ -4,7 +4,7 @@ SHOOTING GARDEN ON OPPOSITE SIDE, AND THEN PICKING AND SHOOTING
 FLOWER. THEN PARKING.
  */
 
-package org.firstinspires.ftc.teamcode.auto;
+package org.firstinspires.ftc.teamcode.pedro;
 
 import static com.pedropathing.api.Paths.line;
 import com.pedropathing.api.PoseFactory;
@@ -15,6 +15,8 @@ import com.pedropathing.paths.Path;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
+
+import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 @Autonomous(name="redPreGardenFlowerPark", group="auto")
 public class redPreGardenFlowerPark extends OpMode {
@@ -149,7 +151,7 @@ public class redPreGardenFlowerPark extends OpMode {
         pathState = PathState.SHOOT_PRELOAD;
         pathTimer = new ElapsedTime();
         opModeTimer = new ElapsedTime();
-        follower = Constants.createFollower(hardwareMap);
+        follower = Constants.create(hardwareMap);
 
         // take = new intakeOuttake(hardwareMap);
 

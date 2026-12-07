@@ -144,9 +144,6 @@ public class LlDrivemode extends LinearOpMode {
         DcMotorEx intake2 = hardwareMap.tryGet(DcMotorEx.class, "intake2");
         Servo garden1 = hardwareMap.tryGet(Servo.class, "garden");
         Servo garden2 = hardwareMap.tryGet(Servo.class, "garden2");
-        if (garden1 != null) { garden1.setPosition(0.75); }
-        if (garden2 != null) { garden2.setPosition(0.25); }
-        if (trap != null) { trap.setPosition(0.27); }
         Servo trap = hardwareMap.tryGet(Servo.class, "trap");
         // NO LAUNCHER ON THE ROBOT RIGHT NOW (Oct 2026). tryGet leaves this null instead
         // of throwing at init, and every use below is guarded. Bolt the launcher back on,
@@ -562,13 +559,13 @@ public class LlDrivemode extends LinearOpMode {
 
             // (the blocker is driven by the SHOOTER LOOP further down)
             if (garden1 != null && garden2 != null) {
-                if (gamepad2.xWasPressed()) {
+                if (gamepad1.xWasPressed()) {
                     if (garden1.getPosition() < 0.5) {
-                        garden2.setPosition(0.25);
-                        garden1.setPosition(0.75);
+                        garden2.setPosition(0.2);
+                        garden1.setPosition(0.8);
                     } else {
-                        garden2.setPosition(1.0);
-                        garden1.setPosition(0.0);
+                        garden2.setPosition(0.85);
+                        garden1.setPosition(0.15);
                     }
                 }
             }
@@ -594,20 +591,19 @@ public class LlDrivemode extends LinearOpMode {
                     odo == null ? "ABSENT" : "ok");
 
             // ========================= HIVE AIM =================================
-            // GP2 A toggles aiming, GP2 DPAD UP re-centres it (only while aiming is
+            // GP2 B holds aiming on, GP2 DPAD UP re-centres it (only while aiming is
             // off, because on 12-03 a mid-run reset threw the turret to the middle and
             // back 20 times), GP2 LEFT STICK X nudges the aim by hand.
-            //
-            // A toggle rather than a hold: gamepad 2's right bumper already drives the
-            // launcher here, and the whole point is to keep aiming while shooting.
             double aimNow = aimClock.seconds();
             double aimDt = aimNow - lastAimNow;
             lastAimNow = aimNow;
 
-            // Drivers asked (12-05): ONE button. Holding gamepad 2 RIGHT BUMPER aims the turret
-            // AND spins the wheels; letting go stops both and the turret holds where it is.
-            if (gamepad2.right_bumper != autoAim) {
-                autoAim = gamepad2.right_bumper;
+            // Drivers asked (12-06): tracking moved off the right bumper and onto B, the same
+            // button that opens the trap. Holding gamepad 2 B opens the trap AND tracks the
+            // hive; letting go closes the trap and the turret holds where it is. The right
+            // bumper still spins the wheels, so shooting while tracking is B + RIGHT BUMPER.
+            if (gamepad2.b != autoAim) {
+                autoAim = gamepad2.b;
                 RobotLog.ii("LlDrivemode", "HIVE_AIM %s", autoAim ? "ON" : "OFF");
             }
             if (gamepad2.dpadUpWasPressed() && !autoAim) {
@@ -709,7 +705,7 @@ public class LlDrivemode extends LinearOpMode {
             // the wheels are at speed - and, with aiming on, the turret is on the hive.
             //   GP2 RIGHT BUMPER (hold) = wheels      GP2 RIGHT TRIGGER = intake: collect with the
             //   wheels off, FIRE with them on         GP2 LEFT TRIGGER = intake backwards
-            //   GP2 B = blocker by hand               GP2 LEFT BUMPER = wheels backwards (clear a jam)
+            //   GP2 B = trap open + turret tracking   GP2 LEFT BUMPER = wheels backwards (clear a jam)
             double tySum = 0;
             int tyCount = 0;
             for (int i = 0; i < hiveCount; i++) {
@@ -730,7 +726,8 @@ public class LlDrivemode extends LinearOpMode {
             boolean fire = rev && gamepad2.right_trigger > 0.5;
             boolean unjam = !rev && gamepad2.left_bumper && haveLauncher;
             // Drivers asked (12-05): the blocker is open ONLY while B is held, so they always
-            // know where it is. Let go and it blocks again.
+            // know where it is. Let go and it blocks again. B also switches on turret tracking
+            // (see HIVE AIM above): one button for "track the hive and open the trap".
             handBlocker = gamepad2.b;
             if (rev) {
                 wheelA = launcher.getVelocity();

@@ -1,4 +1,4 @@
-package org.firstinspires.ftc.teamcode.auto;
+package org.firstinspires.ftc.teamcode.pedro;
 
 import com.pedropathing.follower.Follower;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
@@ -9,29 +9,17 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 
+import org.firstinspires.ftc.teamcode.auto.Constants;
 import org.firstinspires.ftc.teamcode.hiveaim.HiveShotTuning;
 
-@Autonomous(name="bluePrePark", group="auto")
-public class bluePrePark extends OpMode {
+@Autonomous(name = "bluePreGardenPark", group = "auto")
+public class bluePreGardenPark extends OpMode {
     private ElapsedTime pathTimer, opModeTimer;
     private Follower follower;
     private intakeOuttake take;
-    private Path Path1;
-
-    public enum PathState {
-        SHOOT_PRELOAD,
-        PARK,
-        COMPLETED
-    }
-
+    private Path Path1, Path2, Path3;
     private final PoseFactory poseFactory = PoseFactory.degrees();
     private PathState pathState;
-
-    // How long to stand still shooting the preload before driving off to park.
-    private static final double SHOOT_SECONDS = 4.0;
-    // If the turret has not locked onto the hive by now, shoot anyway rather than score
-    // nothing. Before the turret existed this auto always shot blind, so this is the floor
-    // it cannot do worse than.
     private static final double AIM_GIVE_UP_SEC = 2.0;
     // Wheel speed for the preload when the camera cannot measure the distance. With a hive
     // tag in view HiveShotTuning.SHOT_TABLE decides instead and this is unused.
@@ -49,53 +37,96 @@ public class bluePrePark extends OpMode {
     private boolean firing = false;
     private boolean requireAim = true;
 
-    private final Pose start = poseFactory.of(89, 133, 0);
-    private final Pose point1 = poseFactory.of(136.8273, 50.6199, 90);
+    public enum PathState {
+        SHOOT_PRELOAD,
+        PICK_GARDEN,
+        TRAVEL,
+        SHOOT_GARDEN,
+        PARK,
+        COMPLETED,
+    }// state machine to keep track of diff paths
 
-    public void buildPaths() {
+    private final Pose start = poseFactory.of(85, 133, 0);
+    private final Pose point1 = poseFactory.of(134, 133, 0);
+    private final Pose point2Start = poseFactory.of(134, 133, -90);
+    private final Pose point2 = poseFactory.of(99.0702, 21.0769, -90);
+    private final Pose point3Start = poseFactory.of(99.0702, 21.0769, -90);
+    private final Pose point3 = poseFactory.of(131.9129, 39.1538, -180);
+
+    private void buildPaths() {
         Path1 = Paths.line(start, point1).linear(start, point1);
+        Path2 = Paths.line(point2Start, point2).linear(point2Start, point2);
+        Path3 = Paths.line(point3Start, point3).linear(point3Start, point3);
     }
 
     public void statePathUpdate() {
         switch(pathState) {
             case SHOOT_PRELOAD:
-                // Ask for wheels AND feed from the start. Nothing actually goes up until
-                // HiveShot says the wheels are at speed and steady - and, while requireAim
-                // is true, the turret is on the hive. The intake is NOT touched here: the
-                // shooter owns it while it is feeding, so running it by hand as well would
-                // push balls into a closed blocker.
+                revving = true;
+                firing = true;
+                take.revLauncher(900.0);
+
+                if (pathTimer.seconds() > 3.0) {
+                    take.intakeBalls();
+                    if (pathTimer.seconds() > 7.0) {
+                        revving = false;
+                        firing = false;
+                        requireAim = true;
+                        setPathState(PathState.PICK_GARDEN);
+                    }
+                }
+                break;
+
+            case PICK_GARDEN:
+                if (!follower.isBusy()) {
+                    take.intakeBalls();
+                    follower.follow(Path1);
+                    setPathState(PathState.TRAVEL);
+                }
+                break;
+
+            case TRAVEL:
+                if (!follower.isBusy()) {
+                    take.stopBalls();
+                    follower.follow(Path2);
+                    setPathState(PathState.SHOOT_GARDEN);
+                }
+                break;
+
+            case SHOOT_GARDEN:
                 revving = true;
                 firing = true;
                 requireAim = pathTimer.seconds() < AIM_GIVE_UP_SEC;
 
-                if (pathTimer.seconds() > SHOOT_SECONDS) {
+                if (pathTimer.seconds() > 4.0) {
                     revving = false;
                     firing = false;
                     requireAim = true;
                     setPathState(PathState.PARK);
                 }
                 break;
+
             case PARK:
                 if (!follower.isBusy()) {
-                    follower.follow(Path1);
+                    follower.follow(Path3);
                     setPathState(PathState.COMPLETED);
                 }
-                break;
+
             case COMPLETED:
                 break;
+
             default:
                 telemetry.addLine("No State Commanded");
                 break;
         }
     }
 
-    public void setPathState(PathState newState) { // nice helper function
+    public void setPathState(PathState newState) {
         pathState = newState;
         pathTimer.reset();
     }
 
     public void init() {
-        // Was PathState.PARK, which meant SHOOT_PRELOAD never ran and this auto only parked.
         pathState = PathState.SHOOT_PRELOAD;
         pathTimer = new ElapsedTime();
         opModeTimer = new ElapsedTime();
@@ -111,7 +142,7 @@ public class bluePrePark extends OpMode {
         telemetry.addData("turret", take.turretName());
     }
 
-    public void start() {
+    public void runOpMode() {
         opModeTimer.reset();
         take.resetAim();          // turret to the middle, no remembered aim
         take.resetShot();         // wheels off, blocker holding the balls
@@ -136,5 +167,6 @@ public class bluePrePark extends OpMode {
         telemetry.addData("y", follower.pose().y());
         telemetry.addData("heading", follower.pose().heading());
         telemetry.addData("path time in seconds", pathTimer.seconds());
+
     }
 }

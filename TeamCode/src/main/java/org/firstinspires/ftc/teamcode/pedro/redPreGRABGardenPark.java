@@ -1,4 +1,4 @@
-package org.firstinspires.ftc.teamcode.auto;
+package org.firstinspires.ftc.teamcode.pedro;
 
 import static com.pedropathing.api.Paths.line;
 import com.pedropathing.api.PoseFactory;
@@ -10,13 +10,16 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
+import org.firstinspires.ftc.teamcode.pedro.Constants;
+import org.firstinspires.ftc.teamcode.hiveaim.HiveShotTuning;
+
 @Autonomous(name="redPreGRABGardenPark", group="auto")
 public class redPreGRABGardenPark extends OpMode {
     private ElapsedTime pathTimer, opModeTimer; // 2. Change timer type to ElapsedTime
     private Follower follower;
     private final PoseFactory poseFactory = PoseFactory.degrees();
     private intakeOuttake take;
-    private Path Path1, Path2, Path3, Path4;
+    private Path Path1, Path2, Path3;
 
     public enum PathState {
         SHOOT_PRELOAD,
@@ -27,6 +30,12 @@ public class redPreGRABGardenPark extends OpMode {
     }
 
     private PathState pathState;
+    private boolean revving = false;
+    private boolean firing = false;
+    private boolean requireAim = true;
+    private static final double AIM_GIVE_UP_SEC = 2.0;
+    private static final boolean IS_BLUE_ALLIANCE = false; // Red alliance
+    private static final double PRELOAD_SPEED = HiveShotTuning.MANUAL_SPEED;
 
     private final Pose start = poseFactory.of(56, 8, 180);
     private final Pose point1 = poseFactory.of(6.2922, 8, 180);
@@ -44,35 +53,43 @@ public class redPreGRABGardenPark extends OpMode {
     public void statePathUpdate() {
         switch(pathState) {
             case SHOOT_PRELOAD:
-                if (!follower.isBusy()) {
-                    take.launcher.setVelocity(1500.0);
-                    take.launcher2.setVelocity(1500.0);
+                revving = true;
+                firing = true;
+                if (pathTimer.seconds() > 1.0) {
+                    take.launcher.setVelocity(900.0);
+                    take.launcher2.setVelocity(-900.0);
                     take.intakeBalls();
+                }
 
-                    if (pathTimer.seconds() > 4.0) {
-                        take.launcher.setVelocity(0.0);
-                        setPathState(PathState.PICK_GARDEN);
-
-                    }
+                if (pathTimer.seconds() > 4.0) {
+                    revving = false;
+                    firing = false;
+                    requireAim = false;
+                    take.stopBalls();
+                    take.launcher.setVelocity(0.0);
+                    take.launcher2.setVelocity(0.0);
+                    setPathState(PathState.PICK_GARDEN);
                 }
                 break;
 
             case PICK_GARDEN:
-                if (!follower.isBusy()) {
+                if (!follower.isBusy() && pathTimer.seconds() > 0.5) {
+                    take.intakeBalls();
                     follower.follow(Path1);
                     setPathState(PathState.MOVE_BACK);
                 }
                 break;
 
             case MOVE_BACK:
-                if (!follower.isBusy()) {
+                if (!follower.isBusy() && pathTimer.seconds() > 0.75) {
+                    take.stopBalls();
                     follower.follow(Path2);
                     setPathState(PathState.PARK);
                 }
                 break;
 
             case PARK:
-                if (!follower.isBusy()) {
+                if (!follower.isBusy() && pathTimer.seconds() > 0.5) {
                     follower.follow(Path3);
                     setPathState(PathState.COMPLETED);
                 }
@@ -90,23 +107,31 @@ public class redPreGRABGardenPark extends OpMode {
     public void setPathState(PathState newState) {
         pathState = newState;
         pathTimer.reset();
+        opModeTimer.reset();
+        take.resetAim();
+        take.resetShot();
     }
 
     public void init() {
-        pathState = PathState.SHOOT_PRELOAD;
         pathTimer = new ElapsedTime();
         opModeTimer = new ElapsedTime();
-        follower = Constants.createFollower(hardwareMap);
 
-        // take = new intakeOuttake(hardwareMap);
+        take = new intakeOuttake(hardwareMap);
+        follower = Constants.create(hardwareMap);
 
         buildPaths();
         follower.setPose(start);
+        pathState = PathState.SHOOT_PRELOAD;
     }
 
-    public void runOpMode() {
+    @Override
+    public void start() {
         opModeTimer.reset();
-        setPathState(pathState);
+        setPathState(PathState.SHOOT_PRELOAD);
+
+        take.updateAim(true, Math.toDegrees(follower.pose().heading()));
+
+        take.updateShot(revving, firing, PRELOAD_SPEED, requireAim);
     }
 
     public void loop() {
@@ -116,6 +141,8 @@ public class redPreGRABGardenPark extends OpMode {
         // telemetry
         telemetry.addData("Path State: ", pathState.toString());
         telemetry.addData("path time in seconds", pathTimer.seconds());
-
+        telemetry.addData("x", follower.pose().x());
+        telemetry.addData("y", follower.pose().y());
+        telemetry.addData("heading", follower.pose().heading());
     }
 }

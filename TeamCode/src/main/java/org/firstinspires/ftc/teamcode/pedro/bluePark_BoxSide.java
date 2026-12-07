@@ -2,7 +2,7 @@
 THIS FILE IS FOR PARKING ON THE BLUE BOX
  */
 
-package org.firstinspires.ftc.teamcode.auto;
+package org.firstinspires.ftc.teamcode.pedro;
 
 import static com.pedropathing.api.Paths.line;
 import com.pedropathing.api.PoseFactory;
@@ -13,6 +13,8 @@ import com.pedropathing.paths.Path;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
+
+import org.firstinspires.ftc.teamcode.auto.Constants;
 
 @Autonomous(name="bluePark_BoxSide", group="auto")
 public class bluePark_BoxSide extends OpMode {
