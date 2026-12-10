@@ -14,6 +14,8 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
+import org.firstinspires.ftc.teamcode.pedro.Constants;
+
 @Autonomous(name="bluePark_BoxSide", group="auto")
 public class bluePark_BoxSide extends OpMode {
     private ElapsedTime pathTimer, opModeTimer; // 2. Change timer type to ElapsedTime
@@ -23,15 +25,14 @@ public class bluePark_BoxSide extends OpMode {
     private Path Path1;
 
     public enum PathState {
-        SHOOT_PRELOAD,
         PARK,
         COMPLETED,
     }
 
     private PathState pathState;
 
-    private final Pose start = poseFactory.of(131.397, 64.3912, -90);
-    private final Pose point1 = poseFactory.of(131.397, 43.3912, -90);
+    private final Pose start = poseFactory.of(133.397, 64.3912, 180);
+    private final Pose point1 = poseFactory.of(131.397, 43.3912, 180);
 
     public void buildPaths() {
         Path1 = line(start, point1).linear(start, point1);
@@ -39,20 +40,6 @@ public class bluePark_BoxSide extends OpMode {
 
     public void statePathUpdate() {
         switch(pathState) {
-            case SHOOT_PRELOAD:
-                if (!follower.isBusy()) {
-                    // temporary - might have 2 motors
-                    take.launcher.setVelocity(1580.0);
-
-                    if (pathTimer.seconds() > 0.0) {
-                        take.intake.setPower(1.0);
-                    }
-                    if (pathTimer.seconds() > 4.0) {
-                        take.launcher.setVelocity(0.0);
-                        setPathState(PathState.PARK);
-                    }
-                }
-                break;
             case PARK:
                 if (!follower.isBusy()) {
                     follower.follow(Path1);
@@ -76,16 +63,18 @@ public class bluePark_BoxSide extends OpMode {
         pathState = PathState.PARK;
         pathTimer = new ElapsedTime();
         opModeTimer = new ElapsedTime();
-        follower = Constants.createFollower(hardwareMap);
-
-        // take = new intakeOuttake(hardwareMap);
+        take = new intakeOuttake(hardwareMap);
+        follower = Constants.create(hardwareMap);
 
         buildPaths();
         follower.setPose(start);
     }
 
-    public void runOpMode() {
+    public void start() {
         opModeTimer.reset();
+        take.resetAim();
+        take.resetShot();
+        take.setGardenOpen(false);
         setPathState(pathState);
     }
 

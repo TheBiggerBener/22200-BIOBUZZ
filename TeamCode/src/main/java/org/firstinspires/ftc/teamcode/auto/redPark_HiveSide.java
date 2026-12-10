@@ -9,6 +9,7 @@ import com.pedropathing.paths.Path;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
+import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 @Autonomous(name="redPark_HiveSide", group="auto")
 public class redPark_HiveSide extends OpMode {
@@ -57,7 +58,7 @@ public class redPark_HiveSide extends OpMode {
         pathState = PathState.PARK;
         pathTimer = new ElapsedTime();
         opModeTimer = new ElapsedTime();
-        follower = Constants.createFollower(hardwareMap);
+        follower = Constants.create(hardwareMap);
 
         // take = new intakeOuttake(hardwareMap);
 

@@ -15,6 +15,7 @@ import com.pedropathing.paths.Path;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
+import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 @Autonomous(name="redPreGardenFlowerPark", group="auto")
 public class redPreGardenFlowerPark extends OpMode {
@@ -149,7 +150,7 @@ public class redPreGardenFlowerPark extends OpMode {
         pathState = PathState.SHOOT_PRELOAD;
         pathTimer = new ElapsedTime();
         opModeTimer = new ElapsedTime();
-        follower = Constants.createFollower(hardwareMap);
+        follower = Constants.create(hardwareMap);
 
         // take = new intakeOuttake(hardwareMap);
 

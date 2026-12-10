@@ -568,13 +568,13 @@ public class intakeOuttake {
     // delete whichever of these is wrong - do not leave all three.
     //
     // Until then BOTH are here, named for what they do, so an auto cannot pick one by accident:
-    //   setGardenOpen(true/false)  LlDrivemode's pair of positions (opposite)
+    //   setGardenOpen(true)  LlDrivemode's pair of positions (opposite)
     //   setGarden(position)        both servos to the same place (gTurret and the lab's way)
 
     /** LlDrivemode's stowed pair. */
-    public static final double GARDEN1_STOWED = 0.75, GARDEN2_STOWED = 0.25;
+    public static final double GARDEN1_STOWED = 0.8, GARDEN2_STOWED = 0.2;
     /** LlDrivemode's deployed pair. */
-    public static final double GARDEN1_DEPLOYED = 0.0, GARDEN2_DEPLOYED = 1.0;
+    public static final double GARDEN1_DEPLOYED = 0.15, GARDEN2_DEPLOYED = 0.85;
     /** The two positions gTurret and the lab controller toggle between (both servos together). */
     public static final double GARDEN_POSITION_ONE = 1.0;
     public static final double GARDEN_POSITION_FOUR_TENTHS = 0.4;

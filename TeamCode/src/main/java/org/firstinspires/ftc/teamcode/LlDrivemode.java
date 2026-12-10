@@ -144,9 +144,11 @@ public class LlDrivemode extends LinearOpMode {
         DcMotorEx intake2 = hardwareMap.tryGet(DcMotorEx.class, "intake2");
         Servo garden1 = hardwareMap.tryGet(Servo.class, "garden");
         Servo garden2 = hardwareMap.tryGet(Servo.class, "garden2");
-        if (garden1 != null) { garden1.setPosition(0.75); }
-        if (garden2 != null) { garden2.setPosition(0.25); }
+
+        if (garden1 != null) { garden1.setPosition(0.8); }
+        if (garden2 != null) { garden2.setPosition(0.2); }
         if (trap != null) { trap.setPosition(0.27); }
+
         Servo trap = hardwareMap.tryGet(Servo.class, "trap");
         // NO LAUNCHER ON THE ROBOT RIGHT NOW (Oct 2026). tryGet leaves this null instead
         // of throwing at init, and every use below is guarded. Bolt the launcher back on,
@@ -562,13 +564,13 @@ public class LlDrivemode extends LinearOpMode {
 
             // (the blocker is driven by the SHOOTER LOOP further down)
             if (garden1 != null && garden2 != null) {
-                if (gamepad2.xWasPressed()) {
+                if (gamepad1.xWasPressed()) {
                     if (garden1.getPosition() < 0.5) {
-                        garden2.setPosition(0.25);
-                        garden1.setPosition(0.75);
+                        garden2.setPosition(0.2);
+                        garden1.setPosition(0.8);
                     } else {
-                        garden2.setPosition(1.0);
-                        garden1.setPosition(0.0);
+                        garden2.setPosition(0.85);
+                        garden1.setPosition(0.15);
                     }
                 }
             }
@@ -606,8 +608,8 @@ public class LlDrivemode extends LinearOpMode {
 
             // Drivers asked (12-05): ONE button. Holding gamepad 2 RIGHT BUMPER aims the turret
             // AND spins the wheels; letting go stops both and the turret holds where it is.
-            if (gamepad2.right_bumper != autoAim) {
-                autoAim = gamepad2.right_bumper;
+            if (gamepad2.b != autoAim) {
+                autoAim = gamepad2.b;
                 RobotLog.ii("LlDrivemode", "HIVE_AIM %s", autoAim ? "ON" : "OFF");
             }
             if (gamepad2.dpadUpWasPressed() && !autoAim) {

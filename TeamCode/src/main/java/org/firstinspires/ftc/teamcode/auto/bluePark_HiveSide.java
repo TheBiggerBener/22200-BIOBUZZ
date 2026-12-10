@@ -8,6 +8,7 @@ import com.pedropathing.api.PoseFactory;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
+import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 @Autonomous(name="bluePark_HiveSide", group="auto")
 public class bluePark_HiveSide extends OpMode {
@@ -24,8 +25,8 @@ public class bluePark_HiveSide extends OpMode {
     private final PoseFactory poseFactory = PoseFactory.degrees();
     private PathState pathState;
 
-    private final Pose start = poseFactory.of(89, 133, 0);
-    private final Pose point1 = poseFactory.of(136.8273, 50.6199, 90);
+    private final Pose start = poseFactory.of(95.2327, 133.1685, -90);
+    private final Pose point1 = poseFactory.of(131.7794, 47.7653, 180);
 
     public void buildPaths() {
         Path1 = Paths.line(start, point1).linear(start, point1);
@@ -56,10 +57,9 @@ public class bluePark_HiveSide extends OpMode {
         pathState = PathState.PARK;
         pathTimer = new ElapsedTime();
         opModeTimer = new ElapsedTime();
-        follower = Constants.createFollower(hardwareMap); // TODO IN Constants.java
-        // TODO add any init (limelight, flywheel, mechanisms)
-
         take = new intakeOuttake(hardwareMap);
+        follower = Constants.create(hardwareMap); // TODO IN Constants.java
+        // TODO add any init (limelight, flywheel, mechanisms)
 
         buildPaths();
         follower.setPose(start);
@@ -67,8 +67,10 @@ public class bluePark_HiveSide extends OpMode {
 
     public void start() {
         opModeTimer.reset();
+        take.resetAim();
+        take.resetShot();
+        take.setGardenOpen(false);
         setPathState(pathState);
-
     }
 
     public void loop() {

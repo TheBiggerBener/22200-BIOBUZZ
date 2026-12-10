@@ -9,15 +9,19 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 
+import org.firstinspires.ftc.teamcode.hiveaim.HiveShotTuning;
+import org.firstinspires.ftc.teamcode.pedro.Constants;
+
 @Autonomous(name="bluePreGRABGardenPark", group="auto")
 public class bluePreGRABGardenPark extends OpMode {
     private ElapsedTime pathTimer, opModeTimer;
     private Follower follower;
     private intakeOuttake take;
-    private Path Path1, Path2, Path3;
+    private Path Path1, Path2, Path3, Path4;
 
     public enum PathState {
         SHOOT_PRELOAD,
+        TURN,
         PICK_GARDEN,
         BACK_UP,
         PARK,
@@ -28,30 +32,51 @@ public class bluePreGRABGardenPark extends OpMode {
 
     private final PoseFactory poseFactory = PoseFactory.degrees();
 
-    private final Pose start = poseFactory.of(85, 133, 90);
-    private final Pose point1 = poseFactory.of(134, 133, 90);
-    private final Pose point2Start = poseFactory.of(134, 133, 90);
+    private boolean revving = false;
+    private boolean firing = false;
+    private boolean requireAim = true;
+    private static final double PRELOAD_SPEED = HiveShotTuning.MANUAL_SPEED;
 
-    private final Pose point2 = poseFactory.of(103.8739, 133, 0);
-    private final Pose point3Start  = poseFactory.of(103.8739, 133, 0);
-    private final Pose point3 = poseFactory.of(129.2061, 49.134, 106.8073);
+
+    private final Pose start = poseFactory.of(85, 133, -90);
+    private final Pose point1 = poseFactory.of(114, 133, 0);
+    private final Pose point2Start = poseFactory.of(114, 133, 0);
+    private final Pose point2 = poseFactory.of(134, 133, 0);
+    private final Pose point3Start = poseFactory.of(134, 133, 0);
+    private final Pose point3 = poseFactory.of(114.8591, 80.1657, 90);
+    private final Pose point4Start = poseFactory.of(114.8591, 80.1657, 90);
+    private final Pose point4 = poseFactory.of(131.8616, 47.1901, 90);
 
     public void buildPaths() {
         Path1 = Paths.line(start, point1).linear(start, point1);
         Path2 = Paths.line(point2Start, point2).linear(point2Start, point2);
         Path3 = Paths.line(point3Start, point3).linear(point3Start, point3);
+        Path4 = Paths.line(point4Start, point4).linear(point4Start, point4);
     }
 
     public void statePathUpdate() {
         switch (pathState) {
             case SHOOT_PRELOAD:
-                if (!follower.isBusy()) {
-                    take.launcher.setVelocity(1580.0);
+                revving = true;
+                firing = false;
+
+                take.revLauncher(900.0);
+                if (pathTimer.seconds() > 1.0) {
                     take.intakeBalls();
-                    // take.turnToTag(true, true);
-                    if (pathTimer.seconds() > 3.0) {
-                        setPathState(PathState.PICK_GARDEN);
-                    }
+                }
+                take.blocker.setPosition(0.27);
+                if (pathTimer.seconds() > 3.0) {
+                    take.blocker.setPosition(0.0);
+                    revving = false;
+                    firing = false;
+                    requireAim = true;
+                    setPathState(PathState.TURN);
+                }
+                break;
+            case TURN:
+                if (!follower.isBusy() && pathTimer.seconds() > 0.75) {
+                    follower.follow(Path1);
+                    setPathState(PathState.PICK_GARDEN);
                 }
                 break;
             case PICK_GARDEN:
@@ -59,7 +84,7 @@ public class bluePreGRABGardenPark extends OpMode {
                 if (!follower.isBusy() && pathTimer.seconds() > 0.5) {
                     take.launcher.setVelocity(0.0);
                     take.intakeBalls();
-                    follower.follow(Path1);
+                    follower.follow(Path2);
                     setPathState(PathState.BACK_UP);
                 }
                 break;
@@ -67,13 +92,13 @@ public class bluePreGRABGardenPark extends OpMode {
                 // Start path to grab first 3 samples
                 if (!follower.isBusy() && pathTimer.seconds() > 0.75) {
                     take.stopBalls();
-                    follower.follow(Path2);
+                    follower.follow(Path3);
                     setPathState(PathState.PARK);
                 }
                 break;
             case PARK:
                 if (!follower.isBusy() && pathTimer.seconds() > 0.5) {
-                    follower.follow(Path3);
+                    follower.follow(Path4);
                     setPathState(PathState.COMPLETED);
                 }
                 break;
@@ -95,10 +120,9 @@ public class bluePreGRABGardenPark extends OpMode {
         pathState = PathState.SHOOT_PRELOAD;
         pathTimer = new ElapsedTime();
         opModeTimer = new ElapsedTime();
-        follower = Constants.createFollower(hardwareMap); // TODO IN Constants.java
-        // TODO add any init (limelight, flywheel, mechanisms)
-
         take = new intakeOuttake(hardwareMap);
+        follower = Constants.create(hardwareMap); // TODO IN Constants.java
+        // TODO add any init (limelight, flywheel, mechanisms)
 
         buildPaths();
         follower.setPose(start);
@@ -106,13 +130,23 @@ public class bluePreGRABGardenPark extends OpMode {
 
     public void start() {
         opModeTimer.reset();
+        take.resetAim();
+        take.resetShot();
+        take.setGardenOpen(false);
         setPathState(pathState);
 
     }
 
     public void loop() {
         follower.update();
+
+        take.updateAim(true, firing, Math.toDegrees(follower.pose().heading()));
+
         statePathUpdate();
+        take.updateShot(revving, firing, PRELOAD_SPEED, requireAim);
+        take.addTelemetry(telemetry);
+        telemetry.addData("shooting", "rev %s  fire %s  aim required %s",
+                revving, firing, requireAim);
 
         telemetry.addData("path state", pathState.toString());
         telemetry.addData("x", follower.pose().x());
