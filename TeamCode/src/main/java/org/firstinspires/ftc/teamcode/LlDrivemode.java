@@ -34,6 +34,7 @@ import org.firstinspires.ftc.teamcode.hiveaim.HiveAimTuning;
 import org.firstinspires.ftc.teamcode.hiveaim.HiveFace;
 import org.firstinspires.ftc.teamcode.hiveaim.HiveShot;
 import org.firstinspires.ftc.teamcode.hiveaim.HiveShotTuning;
+import org.firstinspires.ftc.teamcode.hiveaim.WheelLoop;
 import com.qualcomm.robotcore.hardware.PwmControl;
 import com.qualcomm.robotcore.hardware.ServoImplEx;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
@@ -179,9 +180,12 @@ public class LlDrivemode extends LinearOpMode {
         }
         if (launcher != null && launcher2 != null) {
             launcher.setDirection(DcMotorEx.Direction.FORWARD);
-            launcher.setMode(DcMotorEx.RunMode.RUN_USING_ENCODER);
             launcher2.setDirection(DcMotorEx.Direction.REVERSE);
-            launcher2.setMode(DcMotorEx.RunMode.RUN_USING_ENCODER);
+            // Our own wheel loop sends power itself (the encoders still report the speed).
+            DcMotor.RunMode wheelMode = HiveShotTuning.OWN_WHEEL_LOOP
+                    ? DcMotor.RunMode.RUN_WITHOUT_ENCODER : DcMotor.RunMode.RUN_USING_ENCODER;
+            launcher.setMode(wheelMode);
+            launcher2.setMode(wheelMode);
             launcher.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
             launcher2.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.FLOAT);
             if (HiveShotTuning.FAST_RECOVERY) {
@@ -331,6 +335,7 @@ public class LlDrivemode extends LinearOpMode {
         double lastHiveTx = Double.NaN;
         double wheelA = 0, wheelB = 0;
         double sentWheel = -1, sentIntake = 0, sentBlocker = -1;
+        double sentPowA = 0, sentPowB = 0;   // last power our own wheel loop sent
         ElapsedTime wheelResend = new ElapsedTime();
         ElapsedTime shotLogTimer = new ElapsedTime();
         HiveShot.State loggedShotState = HiveShot.State.IDLE;
@@ -469,7 +474,9 @@ public class LlDrivemode extends LinearOpMode {
 
 
              */
-            if (launcher != null) {
+            // Only for the hub's own speed control; skipped with our own wheel loop (and each
+            // send costs loop time, so this would be better done once at INIT).
+            if (launcher != null && !HiveShotTuning.OWN_WHEEL_LOOP) {
                 PIDFCoefficients pidfCoefficients = new PIDFCoefficients(HiveShotTuning.LAUNCHER_P,
                         HiveShotTuning.LAUNCHER_I, 0, HiveShotTuning.LAUNCHER_F);
                 launcher.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, pidfCoefficients);
@@ -758,6 +765,14 @@ public class LlDrivemode extends LinearOpMode {
                     launcher.setPower(-1.0);
                     launcher2.setPower(1.0);
                     sentWheel = -1;
+                    sentPowA = sentPowB = 99;
+                } else if (wheel > 0 && HiveShotTuning.OWN_WHEEL_LOOP) {
+                    // Our own wheel loop: worked out every loop, sent when it changes.
+                    double pa = WheelLoop.power(wheel, wheelA, batteryVolts);
+                    double pb = WheelLoop.power(wheel, wheelB, batteryVolts);
+                    if (Math.abs(pa - sentPowA) > 0.01) { launcher.setPower(pa); sentPowA = pa; }
+                    if (Math.abs(pb - sentPowB) > 0.01) { launcher2.setPower(-pb); sentPowB = pb; }
+                    sentWheel = wheel;
                 } else if (wheel > 0) {
                     // Sent on a change, and again a few times a second while spinning.
                     if (Math.abs(wheel - sentWheel) > 2.0 || wheelResend.seconds() > 0.3) {
@@ -770,6 +785,7 @@ public class LlDrivemode extends LinearOpMode {
                     launcher.setPower(0.0);
                     launcher2.setPower(0.0);
                     sentWheel = 0;
+                    sentPowA = sentPowB = 0;
                 }
             }
 
@@ -829,9 +845,10 @@ public class LlDrivemode extends LinearOpMode {
             if (shot.state() != loggedShotState || (rev && shotLogTimer.seconds() >= 0.1)) {
                 shotLogTimer.reset();
                 loggedShotState = shot.state();
-                RobotLog.ii("hiveAim", "SHOT state=%s range=%.1f want=%.0f wheels=%.0f/%.0f table=%b aim=%b aimOk=%b tx=%.2f feed=%b pauses=%d teleop",
+                RobotLog.ii("hiveAim", "SHOT state=%s range=%.1f want=%.0f wheels=%.0f/%.0f table=%b aim=%b aimOk=%b tx=%.2f feed=%b pauses=%d volts=%.1f pow=%.2f/%.2f own=%b teleop",
                         shot.state(), shot.rangeIn(), wheel, Math.abs(wheelA), Math.abs(wheelB),
-                        shot.speedFromTable(), autoAim, aimOk, aim.centerTx(), shot.feed(), shot.pauses());
+                        shot.speedFromTable(), autoAim, aimOk, aim.centerTx(), shot.feed(), shot.pauses(),
+                        batteryVolts, sentPowA, sentPowB, HiveShotTuning.OWN_WHEEL_LOOP);
             }
             telemetry.addLine();
             telemetry.addData("SHOOTER", shot.reason());

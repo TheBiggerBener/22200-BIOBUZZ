@@ -159,6 +159,10 @@ public class HiveAimOpMode extends LinearOpMode {
         double manualSpeed = HiveShotTuning.MANUAL_SPEED;
         double sentWheel = -1, sentIntake = 0, sentBlocker = -1;
         double wheelA = 0, wheelB = 0;
+        double sentPowA = 0, sentPowB = 0;          // last power our own wheel loop sent
+        boolean ownApplied = false;                 // motors are set up for our own wheel loop
+        double batteryVolts = 0;
+        ElapsedTime batteryTimer = new ElapsedTime();
         ElapsedTime shotLogTimer = new ElapsedTime();
         HiveShot.State loggedState = HiveShot.State.IDLE;
         boolean autoAim = false;       // gamepad 2 A switches it
@@ -367,9 +371,21 @@ public class HiveAimOpMode extends LinearOpMode {
                 else manualSpeed = Math.max(0, manualSpeed + step);
                 RobotLog.ii(LOG_TAG, "SPEED by hand: manual=%.0f tableTrim=%.0f", manualSpeed, HiveShotTuning.TABLE_TRIM);
             }
-            // START: fast recovery (our own speed-control numbers) on / off.
-            if (gamepad2.startWasPressed() && haveLauncher && stockPidf != null) {
-                HiveShotTuning.FAST_RECOVERY = !HiveShotTuning.FAST_RECOVERY;
+            // START: our own wheel loop on / off (to compare it with the hub's speed control).
+            if (gamepad2.startWasPressed() && haveLauncher) {
+                HiveShotTuning.OWN_WHEEL_LOOP = !HiveShotTuning.OWN_WHEEL_LOOP;
+            }
+            if (haveLauncher && HiveShotTuning.OWN_WHEEL_LOOP != ownApplied) {
+                ownApplied = HiveShotTuning.OWN_WHEEL_LOOP;
+                DcMotor.RunMode m = ownApplied ? DcMotor.RunMode.RUN_WITHOUT_ENCODER : DcMotor.RunMode.RUN_USING_ENCODER;
+                launcher.setMode(m);
+                launcher2.setMode(m);
+                sentWheel = -1;
+                RobotLog.ii(LOG_TAG, "OWN_WHEEL_LOOP %b", ownApplied);
+            }
+            if (batteryTimer.seconds() > 0.5) {
+                batteryTimer.reset();
+                batteryVolts = hardwareMap.voltageSensor.iterator().next().getVoltage();
             }
             if (haveLauncher && stockPidf != null && HiveShotTuning.FAST_RECOVERY != fastApplied) {
                 fastApplied = HiveShotTuning.FAST_RECOVERY;
@@ -396,7 +412,14 @@ public class HiveAimOpMode extends LinearOpMode {
             double wheel = shot.wheelSpeed();
             // Sent on every change, and again a few times a second while spinning: on 12-05 the
             // wheels once coasted to a stop mid-burst and nothing told them to start again.
-            if (haveLauncher && (Math.abs(wheel - sentWheel) > 2.0 || (wheel > 0 && wheelResend.seconds() > 0.3))) {
+            if (haveLauncher && ownApplied) {
+                // Our own wheel loop: worked out every loop, sent when it changes.
+                double pa = WheelLoop.power(wheel, wheelA, batteryVolts);
+                double pb = WheelLoop.power(wheel, wheelB, batteryVolts);
+                if (Math.abs(pa - sentPowA) > 0.01 || (pa == 0 && sentPowA != 0)) { launcher.setPower(pa); sentPowA = pa; }
+                if (Math.abs(pb - sentPowB) > 0.01 || (pb == 0 && sentPowB != 0)) { launcher2.setPower(-pb); sentPowB = pb; }
+                sentWheel = wheel;
+            } else if (haveLauncher && (Math.abs(wheel - sentWheel) > 2.0 || (wheel > 0 && wheelResend.seconds() > 0.3))) {
                 wheelResend.reset();
                 if (wheel > 0) {
                     launcher.setVelocity(wheel);      // the same pair of commands LlDrivemode sends

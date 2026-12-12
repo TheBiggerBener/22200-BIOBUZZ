@@ -77,7 +77,17 @@ public class HiveShotTuning {
     // are back in the ready band. Faster bursts; later balls in a burst can land a little short.
     // false = wait for the wheels to settle after every ball (most accurate, about 0.6 s a ball).
     public static boolean RAPID_FIRE        = true;
-    public static double RAPID_PAUSE_FRAC   = 0.30;
+    public static double RAPID_PAUSE_FRAC   = 0.10;   // 12-12: was 0.30. The 12-06 match logs: balls left at 70-85% of the wanted speed in most bursts
+
+    // OUR OWN WHEEL SPEED LOOP (12-12, see WheelLoop). true = our loop with battery compensation
+    // and a full-power boost after each ball; false = the hub's built-in speed control (LAUNCHER_P/I/F).
+    // Change it before INIT in the match teleop; the Hive Aim test mode switches it with START.
+    public static boolean OWN_WHEEL_LOOP    = true;
+    public static double WHEEL_KV           = 0.0006;  // power per tick/s at 12 V. From 12-05: hub F 18.5 held the speed (18.5/32767 per tick/s on a ~12.8 V battery)
+    public static double WHEEL_KS           = 0.0;     // power just to get the wheels turning
+    public static double WHEEL_KP           = 0.004;   // extra power per tick/s too slow (100 slow = +0.4)
+    public static double WHEEL_BOOST_TPS    = 60;      // more than this too slow: full power until it is back
+    public static double WHEEL_NOMINAL_V    = 12.0;
 
     // HOW FAR OFF THE MIDDLE OF THE CELL A SHOT MAY BE. The cell opening is 20 in wide, so close in
     // the turret can be many degrees off and the ball still goes in. The aim is good enough when it
