@@ -6,6 +6,7 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.ColorSensor;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
+import com.qualcomm.robotcore.hardware.HardwareDevice;
 import com.qualcomm.robotcore.hardware.PIDFCoefficients;
 import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.hardware.CRServo;
@@ -291,6 +292,23 @@ public class LlDrivemode extends LinearOpMode {
 
         final int CYCLE_MS = 5;
 
+        // ROBOT CHECK (12-13): every name this teleop needs, against the robot's configuration.
+        // On 12-12 the shooter motors were renamed in the configuration and R1 silently did nothing.
+        String[] needed = {"frontLeft", "frontRight", "backLeft", "backRight", "intake", "intake2",
+                "launcherMotor", "launcherMotor2", "trap", "turret", "garden", "garden2", "rgb",
+                "limelight", "odo", "imu"};
+        StringBuilder missing = new StringBuilder();
+        for (String name : needed) {
+            if (hardwareMap.tryGet(HardwareDevice.class, name) == null) missing.append(name).append("  ");
+        }
+        if (missing.length() > 0) {
+            telemetry.addLine("!!! NOT IN THE ROBOT CONFIGURATION: " + missing);
+            telemetry.addLine("!!! Fix the names in Configure Robot before the match.");
+            RobotLog.ww("LlDrivemode", "MISSING devices: %s", missing);
+        } else {
+            telemetry.addLine("Robot check: all devices found");
+        }
+        telemetry.update();
 
         waitForStart();
         if (isStopRequested()) return;
