@@ -20,8 +20,8 @@ public class blueOakton extends OpMode{
 
     public enum PathState {
         MOVE,
-        SHOOT_PRELOAD,
         TAGCHECK,
+        SHOOT_PRELOAD,
         PARK,
         COMPLETED
     }
@@ -73,7 +73,7 @@ public class blueOakton extends OpMode{
                 }
                 break;
             case TAGCHECK:
-                if (!follower.isBusy() && pathTimer.seconds() > 0.5) {
+                if (!follower.isBusy() && pathTimer.seconds() > 2.0) {
                     if (take.checkForTags(38) || take.checkForTags(39) || take.checkForTags(40) || take.checkForTags(41)) {
                         setPathState(PathState.SHOOT_PRELOAD);
                     }

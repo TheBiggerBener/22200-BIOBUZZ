@@ -51,7 +51,7 @@ public class bluePrePark extends OpMode {
     private boolean requireAim = true;
 
     private final Pose start = poseFactory.of(85, 133, -90);
-    private final Pose point1 = poseFactory.of(136.8273, 50.6199, -180);
+    private final Pose point1 = poseFactory.of(131.84, 46.63, -180);
 
     public void buildPaths() {
         Path1 = Paths.line(start, point1).linear(start, point1);
@@ -69,12 +69,12 @@ public class bluePrePark extends OpMode {
                 firing = true;
 
                 take.revLauncher(900.0);
+                take.blocker.setPosition(0.27);
                 if (pathTimer.seconds() > 1.5) {
                     take.intakeBalls();
                 }
-                take.blocker.setPosition(0.27);
 
-                if (pathTimer.seconds() > 3.0) {
+                if (pathTimer.seconds() > 6.0) {
                     take.blocker.setPosition(0.0);
                     revving = false;
                     firing = false;
@@ -108,9 +108,8 @@ public class bluePrePark extends OpMode {
         pathState = PathState.SHOOT_PRELOAD;
         pathTimer = new ElapsedTime();
         opModeTimer = new ElapsedTime();
-        follower = Constants.create(hardwareMap); // TODO IN Constants.java
-
         take = new intakeOuttake(hardwareMap);
+        follower = Constants.create(hardwareMap); // TODO IN Constants.java
         take.setAlliance(true);   // BLUE: aim at tags 38-45. Say it once, here.
 
         buildPaths();

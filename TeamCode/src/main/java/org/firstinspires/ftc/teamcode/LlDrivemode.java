@@ -483,6 +483,10 @@ public class LlDrivemode extends LinearOpMode {
             double curVelocity = launcher != null ? launcher2.getVelocity() : Double.NaN;
             double error = Math.abs(curTargetVelocity - curVelocity);
 
+            // x and y pos for distance based rpm via lookup (potentially)
+            telemetry.addData("X-Pos", odo.getPosX(DistanceUnit.INCH));
+            telemetry.addData("X-Pos", odo.getPosY(DistanceUnit.INCH));
+
             telemetry.addData("Target Velocity PIDF", curTargetVelocity);
             telemetry.addData("Current Velocity PIDF", Math.abs(curVelocity));
             telemetry.addData("Error PIDF", error);

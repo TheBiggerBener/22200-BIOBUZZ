@@ -1,3 +1,5 @@
+/* MAY NOT USE */
+
 package org.firstinspires.ftc.teamcode.auto;
 
 import com.pedropathing.follower.Follower;
@@ -8,6 +10,9 @@ import com.pedropathing.api.PoseFactory;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
+
+import org.firstinspires.ftc.teamcode.hiveaim.HiveShotTuning;
+import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 @Autonomous(name = "bluePreGardenShootTag", group = "auto")
 public class bluePreGardenShootTag extends OpMode {
@@ -30,6 +35,12 @@ public class bluePreGardenShootTag extends OpMode {
     private PathState pathState;
 
     private final PoseFactory poseFactory = PoseFactory.degrees();
+
+    private boolean revving = false;
+    private boolean firing = false;
+    private boolean requireAim = true;
+    private static final double PRELOAD_SPEED = HiveShotTuning.MANUAL_SPEED;
+
 
     private final Pose start = poseFactory.of(82.2, 136, -90);
     private final Pose point1 = poseFactory.of(132, 136, 0);
@@ -121,10 +132,9 @@ public class bluePreGardenShootTag extends OpMode {
         pathState = PathState.SHOOT;
         pathTimer = new ElapsedTime();
         opModeTimer = new ElapsedTime();
-        follower = Constants.createFollower(hardwareMap); // TODO IN Constants.java
-        // TODO add any init (limelight, flywheel, mechanisms)
-
         take = new intakeOuttake(hardwareMap);
+        follower = Constants.create(hardwareMap); // TODO IN Constants.java
+        // TODO add any init (limelight, flywheel, mechanisms)
 
         buildPaths();
         follower.setPose(start);
@@ -132,13 +142,22 @@ public class bluePreGardenShootTag extends OpMode {
 
     public void start() {
         opModeTimer.reset();
+        take.resetAim();
+        take.resetShot();
+        take.setGardenOpen(false);
         setPathState(pathState);
-
     }
 
     public void loop() {
         follower.update();
+
+        take.updateAim(true, firing, Math.toDegrees(follower.pose().heading()));
+
         statePathUpdate();
+        take.updateShot(revving, firing, PRELOAD_SPEED, requireAim);
+        take.addTelemetry(telemetry);
+        telemetry.addData("shooting", "rev %s  fire %s  aim required %s",
+                revving, firing, requireAim);
 
         telemetry.addData("path state", pathState.toString());
         telemetry.addData("x", follower.pose().x());
