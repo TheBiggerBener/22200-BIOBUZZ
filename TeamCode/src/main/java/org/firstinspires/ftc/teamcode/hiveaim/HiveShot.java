@@ -33,13 +33,14 @@ public final class HiveShot {
     private boolean fromTable = false;
     private String reason = "idle";
     private int pauses = 0;
+    private int forced = 0;      // pauses ended by MAX_PAUSE_SEC rather than by the wheels recovering
 
     private String tableText = null;
     private double[] tableRange = new double[0], tableSpeed = new double[0];
 
     public void reset() {
         state = State.IDLE; target = 0; reason = "idle"; speedOkSince = Double.NaN;
-        range = Double.NaN; rangeTime = -100; pauses = 0;
+        range = Double.NaN; rangeTime = -100; pauses = 0; forced = 0;
     }
 
     /**
@@ -70,7 +71,12 @@ public final class HiveShot {
         if (!Double.isNaN(tableSpeedNow)) tableSpeedNow = Math.max(0, Math.round((tableSpeedNow + HiveShotTuning.TABLE_TRIM) / 10.0) * 10.0);
         fromTable = !Double.isNaN(tableSpeedNow);
         boolean want = rev || fire;
-        target = !want ? 0 : fromTable ? tableSpeedNow : manualSpeed;
+        double newTarget = !want ? 0 : fromTable ? tableSpeedNow : manualSpeed;
+        // During a burst, hold the wanted speed unless it really changed (see BURST_RETARGET_TPS).
+        boolean inBurst = state == State.OPENING || state == State.FEEDING || state == State.RECOVER;
+        if (inBurst && want && target > 0 && newTarget > 0
+                && Math.abs(newTarget - target) < HiveShotTuning.BURST_RETARGET_TPS) newTarget = target;
+        target = newTarget;
 
         double a = Math.abs(wheelA), b = Math.abs(wheelB);
         double tol = Math.max(HiveShotTuning.READY_FRAC * target, HiveShotTuning.READY_MIN_TPS);
@@ -104,7 +110,14 @@ public final class HiveShot {
             reason = !aimGood ? "PAUSED - aim lost" : "PAUSED - wheels recovering";
             // Wait until the wheels have SETTLED at speed, not just passed through it on the way up.
             // (12-05: feeding on the way up sent ball 2 out 5% faster than ball 1.)
-            if ((HiveShotTuning.RAPID_FIRE ? atSpeed : steady) && aimGood) go(State.FEEDING, now);
+            boolean recovered = HiveShotTuning.RAPID_FIRE ? atSpeed : steady;
+            // Never wait for ever: under steady defense the wheels may not get back in time.
+            boolean waitedLongEnough = now - stateSince >= HiveShotTuning.MAX_PAUSE_SEC
+                    && Math.min(a, b) >= target * HiveShotTuning.FORCE_MIN_FRAC;
+            if ((recovered || waitedLongEnough) && aimGood) {
+                if (!recovered) forced++;
+                go(State.FEEDING, now);
+            }
         }
     }
 
@@ -174,4 +187,5 @@ public final class HiveShot {
     public double rangeIn()      { return range; }
     public int tableRows()       { return tableRange.length; }
     public int pauses()          { return pauses; }
+    public int forced()          { return forced; }
 }

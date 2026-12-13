@@ -89,6 +89,17 @@ public class HiveShotTuning {
     public static double WHEEL_BOOST_TPS    = 60;      // more than this too slow: full power until it is back
     public static double WHEEL_NOMINAL_V    = 12.0;
 
+    // UNDER DEFENSE (12-13). Being shoved every second must not stop a burst for good.
+    //  - during a burst the wanted speed is held unless the distance REALLY changes (a shove
+    //    rocks the camera and the distance reading jumps even when the robot barely moved)
+    //  - once a burst is going the aim may be AIM_KEEP_MULT times further off than to start one
+    //  - a pause lasts at most MAX_PAUSE_SEC: then it fires if the wheels are at least
+    //    FORCE_MIN_FRAC of the wanted speed (one slightly short ball beats four never fired)
+    public static double BURST_RETARGET_TPS = 40;
+    public static double AIM_KEEP_MULT      = 1.5;
+    public static double MAX_PAUSE_SEC      = 0.3;
+    public static double FORCE_MIN_FRAC     = 0.85;
+
     // HOW FAR OFF THE MIDDLE OF THE CELL A SHOT MAY BE. The cell opening is 20 in wide, so close in
     // the turret can be many degrees off and the ball still goes in. The aim is good enough when it
     // points within this many inches of the middle (never tighter than AIM_TOL_DEG).

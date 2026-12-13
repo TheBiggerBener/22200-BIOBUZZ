@@ -774,7 +774,8 @@ public class LlDrivemode extends LinearOpMode {
             // (hand speed): do not hold the shot back for a turret that has nothing to lock onto.
             boolean aimOk = !autoAim || !aim.seenWithin(aimNow, 1.0)
                     || (aim.seenWithin(aimNow, HiveShotTuning.AIM_SEEN_SEC)
-                        && Math.abs(lastHiveTx) <= HiveShotTuning.aimTolDeg(shot.rangeIn()));
+                        && Math.abs(lastHiveTx) <= HiveShotTuning.aimTolDeg(shot.rangeIn())
+                            * (shot.blockerOpen() ? HiveShotTuning.AIM_KEEP_MULT : 1.0));
             shot.update(aimNow, rangeNow, aimOk, wheelA, wheelB, rev, fire, launcher_velocity);
 
             double wheel = shot.wheelSpeed();
@@ -863,9 +864,9 @@ public class LlDrivemode extends LinearOpMode {
             if (shot.state() != loggedShotState || (rev && shotLogTimer.seconds() >= 0.1)) {
                 shotLogTimer.reset();
                 loggedShotState = shot.state();
-                RobotLog.ii("hiveAim", "SHOT state=%s range=%.1f want=%.0f wheels=%.0f/%.0f table=%b aim=%b aimOk=%b tx=%.2f feed=%b pauses=%d volts=%.1f pow=%.2f/%.2f own=%b teleop",
+                RobotLog.ii("hiveAim", "SHOT state=%s range=%.1f want=%.0f wheels=%.0f/%.0f table=%b aim=%b aimOk=%b tx=%.2f feed=%b pauses=%d forced=%d volts=%.1f pow=%.2f/%.2f own=%b teleop",
                         shot.state(), shot.rangeIn(), wheel, Math.abs(wheelA), Math.abs(wheelB),
-                        shot.speedFromTable(), autoAim, aimOk, aim.centerTx(), shot.feed(), shot.pauses(),
+                        shot.speedFromTable(), autoAim, aimOk, aim.centerTx(), shot.feed(), shot.pauses(), shot.forced(),
                         batteryVolts, sentPowA, sentPowB, HiveShotTuning.OWN_WHEEL_LOOP);
             }
             telemetry.addLine();
