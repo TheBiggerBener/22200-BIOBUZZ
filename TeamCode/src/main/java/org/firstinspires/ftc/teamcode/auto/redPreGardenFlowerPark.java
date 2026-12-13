@@ -15,6 +15,8 @@ import com.pedropathing.paths.Path;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
+
+import org.firstinspires.ftc.teamcode.hiveaim.HiveShotTuning;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 @Autonomous(name="redPreGardenFlowerPark", group="auto")
@@ -35,7 +37,10 @@ public class redPreGardenFlowerPark extends OpMode {
         PARK,
         COMPLETED,
     }
-
+    private static final double PRELOAD_SPEED = HiveShotTuning.MANUAL_SPEED;
+    private boolean revving = false;
+    private boolean firing = false;
+    private boolean requireAim = true;
     private PathState pathState;
 
     private final Pose start = poseFactory.of(56, 8, 180);
@@ -56,18 +61,21 @@ public class redPreGardenFlowerPark extends OpMode {
     public void statePathUpdate() {
         switch(pathState) {
             case SHOOT_PRELOAD:
-                if (!follower.isBusy()) {
-                    // temporary - might have 2 motors
-                    take.launcher.setVelocity(1580.0);
+                revving = true;
+                firing = true;
 
+                take.revLauncher(900.0);
+                if (pathTimer.seconds() > 1.5) {
+                    take.intakeBalls();
+                }
+                take.blocker.setPosition(0.27);
 
-                    if (pathTimer.seconds() > 0.0) {
-                        take.intake.setPower(1.0);
-                    }
-                    if (pathTimer.seconds() > 4.0) {
-                        take.launcher.setVelocity(0.0);
-                        setPathState(PathState.PICK_GARDEN);
-                    }
+                if (pathTimer.seconds() > 3.0) {
+                    take.blocker.setPosition(0.0);
+                    revving = false;
+                    firing = false;
+                    requireAim = false;
+                    setPathState(PathState.PICK_GARDEN);
                 }
                 break;
 
@@ -87,18 +95,21 @@ public class redPreGardenFlowerPark extends OpMode {
                 break;
 
             case SHOOT_GARDEN:
-                if (!follower.isBusy()) {
-                    // temporary - might have 2 motors
-                    take.launcher.setVelocity(1580.0);
+                revving = true;
+                firing = true;
 
+                take.revLauncher(900.0);
+                if (pathTimer.seconds() > 1.5) {
+                    take.intakeBalls();
+                }
+                take.blocker.setPosition(0.27);
 
-                    if (pathTimer.seconds() > 0.5) {
-                        take.intake.setPower(1.0);
-                    }
-                    if (pathTimer.seconds() > 4.0) {
-                        take.launcher.setVelocity(0.0);
-                        setPathState(PathState.PICK_FLOWER);
-                    }
+                if (pathTimer.seconds() > 3.0) {
+                    take.blocker.setPosition(0.0);
+                    revving = false;
+                    firing = false;
+                    requireAim = false;
+                    setPathState(PathState.PICK_FLOWER);
                 }
                 break;
 
@@ -111,19 +122,23 @@ public class redPreGardenFlowerPark extends OpMode {
                 break;
 
             case SHOOT_FLOWER:
-                if (follower.isBusy()) {
-                    // temporary - might have 2 motors
-                    take.launcher.setVelocity(1580.0);
+                revving = true;
+                firing = true;
 
-                    if (pathTimer.seconds() > 0.5) {
-                        take.intake.setPower(1.0);
-                    }
-                    if (pathTimer.seconds() > 4.0) {
-                        take.launcher.setVelocity(0.0);
-                        take.intake.setPower(0.0);
-                        setPathState(PathState.PARK);
-                    }
+                take.revLauncher(900.0);
+                if (pathTimer.seconds() > 1.5) {
+                    take.intakeBalls();
                 }
+                take.blocker.setPosition(0.27);
+
+                if (pathTimer.seconds() > 3.0) {
+                    take.blocker.setPosition(0.0);
+                    revving = false;
+                    firing = false;
+                    requireAim = false;
+                    setPathState(PathState.PARK);
+                }
+                break;
 
             case PARK:
                 if (!follower.isBusy() && pathTimer.seconds() > 0.5) {
@@ -147,29 +162,45 @@ public class redPreGardenFlowerPark extends OpMode {
     }
 
     public void init() {
+        // Was PathState.PARK, which meant SHOOT_PRELOAD never ran and this auto only parked.
         pathState = PathState.SHOOT_PRELOAD;
         pathTimer = new ElapsedTime();
         opModeTimer = new ElapsedTime();
-        follower = Constants.create(hardwareMap);
+        follower = Constants.create(hardwareMap); // TODO IN Constants.java
 
-        // take = new intakeOuttake(hardwareMap);
+        take = new intakeOuttake(hardwareMap);
+        take.setAlliance(false);   // BLUE: aim at tags 38-45. Say it once, here.
 
         buildPaths();
         follower.setPose(start);
+
+        telemetry.addData("missing hardware", take.missingDevices());
+        telemetry.addData("turret", take.turretName());
     }
 
-    public void runOpMode() {
+    public void start() {
         opModeTimer.reset();
+        take.resetAim();          // turret to the middle, no remembered aim
+        take.resetShot();         // wheels off, blocker holding the balls
+        take.setGardenOpen(false);
         setPathState(pathState);
     }
 
     public void loop() {
         follower.update();
+
+        take.updateAim(true, firing, Math.toDegrees(follower.pose().heading()));
+
         statePathUpdate();
+        take.updateShot(revving, firing, PRELOAD_SPEED, requireAim);
+        take.addTelemetry(telemetry);
+        telemetry.addData("shooting", "rev %s  fire %s  aim required %s",
+                revving, firing, requireAim);
 
-        // telemetry
-        telemetry.addData("Path State: ", pathState.toString());
+        telemetry.addData("path state", pathState.toString());
+        telemetry.addData("x", follower.pose().x());
+        telemetry.addData("y", follower.pose().y());
+        telemetry.addData("heading", follower.pose().heading());
         telemetry.addData("path time in seconds", pathTimer.seconds());
-
     }
 }

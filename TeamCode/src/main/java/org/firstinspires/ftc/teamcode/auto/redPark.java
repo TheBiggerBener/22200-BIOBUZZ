@@ -14,6 +14,8 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.util.RobotLog;
 import com.qualcomm.robotcore.util.ElapsedTime;
+
+import org.firstinspires.ftc.teamcode.hiveaim.HiveShotTuning;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 @Autonomous(name="redPark", group="auto")
@@ -28,7 +30,10 @@ public class redPark extends OpMode {
         PARK,
         COMPLETED,
     }
-
+    private static final double PRELOAD_SPEED = HiveShotTuning.MANUAL_SPEED;
+    private boolean revving = false;
+    private boolean firing = false;
+    private boolean requireAim = true;
     private PathState pathState;
 
     private final Pose start = poseFactory.of(9.634, 76.5048, 90);
@@ -60,29 +65,45 @@ public class redPark extends OpMode {
     }
 
     public void init() {
+        // Was PathState.PARK, which meant SHOOT_PRELOAD never ran and this auto only parked.
         pathState = PathState.PARK;
         pathTimer = new ElapsedTime();
         opModeTimer = new ElapsedTime();
-        follower = Constants.create(hardwareMap);
+        follower = Constants.create(hardwareMap); // TODO IN Constants.java
 
-        // take = new intakeOuttake(hardwareMap);
+        take = new intakeOuttake(hardwareMap);
+        take.setAlliance(false);   // BLUE: aim at tags 38-45. Say it once, here.
 
         buildPaths();
         follower.setPose(start);
+
+        telemetry.addData("missing hardware", take.missingDevices());
+        telemetry.addData("turret", take.turretName());
     }
 
-    public void runOpMode() {
+    public void start() {
         opModeTimer.reset();
+        take.resetAim();          // turret to the middle, no remembered aim
+        take.resetShot();         // wheels off, blocker holding the balls
+        take.setGardenOpen(false);
         setPathState(pathState);
     }
 
     public void loop() {
         follower.update();
+
+        take.updateAim(true, firing, Math.toDegrees(follower.pose().heading()));
+
         statePathUpdate();
+        take.updateShot(revving, firing, PRELOAD_SPEED, requireAim);
+        take.addTelemetry(telemetry);
+        telemetry.addData("shooting", "rev %s  fire %s  aim required %s",
+                revving, firing, requireAim);
 
-        // telemetry
-        telemetry.addData("Path State: ", pathState.toString());
+        telemetry.addData("path state", pathState.toString());
+        telemetry.addData("x", follower.pose().x());
+        telemetry.addData("y", follower.pose().y());
+        telemetry.addData("heading", follower.pose().heading());
         telemetry.addData("path time in seconds", pathTimer.seconds());
-
     }
 }
