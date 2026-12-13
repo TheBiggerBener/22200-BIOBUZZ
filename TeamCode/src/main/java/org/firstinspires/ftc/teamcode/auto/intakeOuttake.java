@@ -29,6 +29,7 @@ import org.firstinspires.ftc.teamcode.hiveaim.HiveAimTuning;
 import org.firstinspires.ftc.teamcode.hiveaim.HiveFace;
 import org.firstinspires.ftc.teamcode.hiveaim.HiveShot;
 import org.firstinspires.ftc.teamcode.hiveaim.HiveShotTuning;
+import org.firstinspires.ftc.teamcode.hiveaim.WheelLoop;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -163,6 +164,8 @@ public class intakeOuttake {
     private final ElapsedTime wheelResend = new ElapsedTime();
     private double hiveRangeIn = Double.NaN;
     private double sentWheel = -1;
+    // Last powers sent by our own wheel loop (HiveShotTuning.OWN_WHEEL_LOOP), -1 = resend.
+    private double sentPowA = -1, sentPowB = -1;
     private double sentBlocker = -1;
     private double blockerOpenSince = Double.NaN;
     private boolean shotDrivingIntake = false;
@@ -296,10 +299,14 @@ public class intakeOuttake {
         battery = foundBattery;
 
         if (launcher != null) {
+            // Same wheel control as teleop: our own loop (WheelLoop, power + battery
+            // compensation) when HiveShotTuning.OWN_WHEEL_LOOP, else the hub's speed control.
+            DcMotor.RunMode wheelMode = HiveShotTuning.OWN_WHEEL_LOOP
+                    ? DcMotor.RunMode.RUN_WITHOUT_ENCODER : DcMotor.RunMode.RUN_USING_ENCODER;
             launcher.setDirection(DcMotorEx.Direction.FORWARD);
-            launcher.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+            launcher.setMode(wheelMode);
             launcher2.setDirection(DcMotorEx.Direction.REVERSE);
-            launcher2.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+            launcher2.setMode(wheelMode);
             PIDFCoefficients pidfCoefficients = new PIDFCoefficients(HiveShotTuning.LAUNCHER_P, HiveShotTuning.LAUNCHER_I, 0, HiveShotTuning.LAUNCHER_F);
             launcher.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, pidfCoefficients);
             launcher2.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, pidfCoefficients);
@@ -665,17 +672,40 @@ public class intakeOuttake {
      *
      * One fixed speed, so it only lands where it was measured. updateShot() takes the speed
      * from the distance instead - prefer that for anything that moves before it shoots.
+     *
+     * DO NOT call this AND updateShot(rev = true) in the same auto: they both drive the
+     * wheels. Call it every loop while revving (the wheel loop needs it); 0 stops them.
      */
     public void revLauncher(double velocity) {
-        if (launcher == null) return; // no launcher on the robot yet
+        if (launcher == null || launcher2 == null) return; // no launcher on the robot yet
+        launcher.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
+        launcher2.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
+        // updateShot() resends its own wheel command next loop, so in an auto that calls both
+        // (it should not - pick one), updateShot() wins instead of the two fighting.
+        sentPowA = -1;
+        sentPowB = -1;
+        sentWheel = sentWheel == 0 ? 0 : -1;
+        if (velocity <= 0) {
+            launcher.setPower(0.0);
+            launcher2.setPower(0.0);
+            return;
+        }
+        if (HiveShotTuning.OWN_WHEEL_LOOP) {
+            // Our own wheel loop. It only works if this is called EVERY loop while revving.
+            double pa = WheelLoop.power(velocity, launcher.getVelocity(), batteryVolts);
+            double pb = WheelLoop.power(velocity, launcher2.getVelocity(), batteryVolts);
+            launcher.setPower(pa);
+            launcher2.setPower(-pb);
+            return;
+        }
         PIDFCoefficients gains = new PIDFCoefficients(HiveShotTuning.LAUNCHER_P,
                 HiveShotTuning.LAUNCHER_I, 0, HiveShotTuning.LAUNCHER_F);
         launcher.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, gains);
-        launcher.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
         launcher.setVelocity(velocity);
         launcher2.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, gains);
-        launcher2.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
-        launcher2.setVelocity(velocity);
+        // MINUS, like teleop and updateShot(). This used to send +velocity, which spun the
+        // second wheel the opposite way to every other part of the code.
+        launcher2.setVelocity(-velocity);
     }
 
     /** Move both garden servos. No-op for whichever of them is not configured. */
@@ -1120,6 +1150,8 @@ public class intakeOuttake {
     public void resetShot() {
         shot.reset();
         sentWheel = -1;
+        sentPowA = -1;
+        sentPowB = -1;
         sentBlocker = -1;
         blockerOpenSince = Double.NaN;
         shotDrivingIntake = false;
@@ -1197,7 +1229,14 @@ public class intakeOuttake {
         // ---- the wheels ----
         double wheel = shot.wheelSpeed();
         if (haveLauncher) {
-            if (wheel > 0) {
+            if (wheel > 0 && HiveShotTuning.OWN_WHEEL_LOOP) {
+                // Our own wheel loop, exactly as teleop: worked out every loop, sent on a change.
+                double pa = WheelLoop.power(wheel, wheelA, batteryVolts);
+                double pb = WheelLoop.power(wheel, wheelB, batteryVolts);
+                if (Math.abs(pa - sentPowA) > 0.01) { launcher.setPower(pa); sentPowA = pa; }
+                if (Math.abs(pb - sentPowB) > 0.01) { launcher2.setPower(-pb); sentPowB = pb; }
+                sentWheel = wheel;
+            } else if (wheel > 0) {
                 // Sent on a change, and again a few times a second while spinning.
                 if (Math.abs(wheel - sentWheel) > 2.0 || wheelResend.seconds() > 0.3) {
                     wheelResend.reset();
@@ -1209,6 +1248,8 @@ public class intakeOuttake {
                 launcher.setPower(0.0);
                 launcher2.setPower(0.0);
                 sentWheel = 0;
+                sentPowA = -1;
+                sentPowB = -1;
             }
         }
 
